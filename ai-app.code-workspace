@@ -1,0 +1,14 @@
+{
+    "folders": [
+        {
+            "path": "."
+        }
+    ],
+    "settings": {
+        "python.defaultInterpreterPath": "${workspaceFolder}/tooling/.venv/bin/python",
+        "python.analysis.extraPaths": [
+            "${workspaceFolder}/tooling/src"
+        ],
+        "python.analysis.typeCheckingMode": "strict"
+    }
+}
