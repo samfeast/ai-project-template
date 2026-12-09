@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -6,7 +6,7 @@ from pathlib import Path
 class ModuleScript:
     path: Path
     template: str
-    variables: dict[str, str] = {}
+    variables: dict[str, str] = field(default_factory=dict)
 
 
 def get_module_scripts(module_name: str) -> list[ModuleScript]:
