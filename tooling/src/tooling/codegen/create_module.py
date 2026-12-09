@@ -1,3 +1,4 @@
+import keyword
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -33,12 +34,28 @@ class ScriptGenerator:
         print(f"Writing to {output_path.relative_to(MODULES_PATH)}")
 
 
-def create_module(module_name: str) -> None:
+def _validate_module_name(module_name: str) -> None:
+    if not module_name.isidentifier():
+        raise ValueError(
+            f"Invalid module name {module_name!r}: must be a valid Python identifier "
+            "(letters, digits and underscores, not starting with a digit)"
+        )
+    if keyword.iskeyword(module_name):
+        raise ValueError(f"Invalid module name {module_name!r}: reserved Python keyword")
+
+
+def create_module(module_name: str) -> bool:
+    """Create a module scaffold. Returns True if created, False if it already exists.
+
+    Raises ValueError if the name is not a valid module name.
+    """
+    _validate_module_name(module_name)
+
     print(f"Creating module: {module_name}...\n")
 
     if module_name in get_modules():
         print(f"Module already exists: {module_name}")
-        return
+        return False
 
     module_path = MODULES_PATH / module_name
     script_generator = ScriptGenerator()
@@ -49,3 +66,5 @@ def create_module(module_name: str) -> None:
             output_path=module_path / script.path,
             variables=script.variables,
         )
+
+    return True

@@ -31,9 +31,10 @@ discussion; if one seems wrong, raise it rather than working around it.
 
 - **A module's public interface is `api.py`. Nothing else in the module
   directory is importable from outside the module.**
-- `__init__.py` (module level) is **permanently empty** — by decree, so no
-  accidental second surface can appear. Keep it that way; don't "helpfully"
-  add re-exports.
+- `__init__.py` (module level) carries **nothing but a fixed marker
+  docstring** (emitted by the codegen templates) — by decree, so no
+  accidental second surface can appear. No imports, no re-exports, no code.
+  Keep it that way; don't "helpfully" add re-exports.
 - Cross-module import rule: `from app.modules.<other>.api import <name>` is
   the only legal cross-module import form.
 - Within your own module, everything is importable (internals included).
@@ -46,8 +47,10 @@ discussion; if one seems wrong, raise it rather than working around it.
 ### Package layout
 
 - **Every directory under any `src/` tree contains an `__init__.py`** — no
-  namespace packages, no exceptions. All are empty except `api.py` files.
-  This includes `app/modules/` and each module's `tests/` directory.
+  namespace packages, no exceptions. All contain no code (the codegen emits a
+  marker docstring in module-level and module `tests/` `__init__.py` files);
+  only `api.py` files carry content. This includes `app/modules/` and each
+  module's `tests/` directory.
 - `app/src/app/__init__.py` anchors the `app` package (needed by `uv_build`
   and the `app` console script).
 
@@ -76,7 +79,7 @@ behaviour predictable):
 ```bash
 uv sync                          # (re)provision the single venv
 uv run tooling create-module --name <name>   # scaffold a module
-uv run app                       # app console script (currently broken, see below)
+uv run app                       # app console script (no-op stub for now)
 uv run pytest                    # tests
 uv run ruff check .              # lint everything (root config applies repo-wide)
 uv run ruff format .             # format

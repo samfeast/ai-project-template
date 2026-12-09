@@ -1,4 +1,6 @@
 import argparse
+from collections.abc import Callable
+from typing import cast
 
 from tooling.cli import create_module_command
 
@@ -10,9 +12,9 @@ def main() -> int:
     create_module_command.register(subparsers)
 
     args = parser.parse_args()
-    args.func(args)
 
-    return 0
+    func = cast("Callable[[argparse.Namespace], int]", args.func)
+    return func(args)
 
 
 if __name__ == "__main__":

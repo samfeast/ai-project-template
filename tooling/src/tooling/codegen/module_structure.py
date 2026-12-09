@@ -21,7 +21,7 @@ def get_module_scripts(module_name: str) -> list[ModuleScript]:
             variables={"MODULE_NAME": module_name},
         ),
         ModuleScript(
-            path=Path(f"tests/__init__.py"),
+            path=Path("tests/__init__.py"),
             template="test_init.py.j2",
         ),
     ]
