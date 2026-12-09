@@ -1,4 +1,3 @@
-import sys
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -10,7 +9,7 @@ from tooling.utils import get_modules
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 
-class ModuleGenerator:
+class ScriptGenerator:
     def __init__(self):
         self.env = Environment(
             loader=FileSystemLoader(TEMPLATE_DIR),
@@ -18,7 +17,7 @@ class ModuleGenerator:
             keep_trailing_newline=True,
         )
 
-    def generate_script(
+    def create(
         self,
         *,
         template_name: str,
@@ -38,13 +37,14 @@ def create_module(module_name: str) -> None:
     print(f"Creating module: {module_name}...\n")
 
     if module_name in get_modules():
-        sys.exit(f"Module already exists: {module_name}")
+        print(f"Module already exists: {module_name}")
+        return
 
     module_path = MODULES_PATH / module_name
-    module_generator = ModuleGenerator()
+    script_generator = ScriptGenerator()
 
     for script in get_module_scripts(module_name):
-        module_generator.generate_script(
+        script_generator.create(
             template_name=script.template,
             output_path=module_path / script.path,
             variables=script.variables,

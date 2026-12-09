@@ -5,8 +5,9 @@
         }
     ],
     "settings": {
-        "python.defaultInterpreterPath": "${workspaceFolder}/tooling/.venv/bin/python",
+        "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
         "python.analysis.extraPaths": [
+            "${workspaceFolder}/app/src",
             "${workspaceFolder}/tooling/src"
         ],
         "python.analysis.typeCheckingMode": "strict"

@@ -6,15 +6,14 @@ from pathlib import Path
 class ModuleScript:
     path: Path
     template: str
-    variables: dict[str, str]
+    variables: dict[str, str] = {}
 
 
 def get_module_scripts(module_name: str) -> list[ModuleScript]:
     return [
         ModuleScript(
             path=Path("__init__.py"),
-            template="__init__.py.j2",
-            variables={},
+            template="module_init.py.j2",
         ),
         ModuleScript(
             path=Path("api.py"),
@@ -22,8 +21,7 @@ def get_module_scripts(module_name: str) -> list[ModuleScript]:
             variables={"MODULE_NAME": module_name},
         ),
         ModuleScript(
-            path=Path(f"tests/{module_name}_vacuous_test.py"),
-            template="vacuous_test.py.j2",
-            variables={"MODULE_NAME": module_name},
+            path=Path(f"tests/__init__.py"),
+            template="test_init.py.j2",
         ),
     ]
