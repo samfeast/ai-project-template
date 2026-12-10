@@ -1,5 +1,5 @@
 from dataclasses import dataclass, fields
-from typing import TypeIs, dataclass_transform
+from typing import TypeIs
 
 type Result[T, E: Error] = Ok[T] | E
 
@@ -10,14 +10,9 @@ class Ok[T]:
     _value: T
 
 
-@dataclass_transform(frozen_default=True, kw_only_default=True)
 @dataclass(frozen=True, kw_only=True)
 class Error:
     error_message: str
-
-    def __init_subclass__(cls) -> None:
-        super().__init_subclass__()
-        dataclass(frozen=True, kw_only=True)(cls)
 
     @property
     def metadata(self) -> dict[str, object]:

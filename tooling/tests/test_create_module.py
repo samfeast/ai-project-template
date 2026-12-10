@@ -5,7 +5,7 @@ import pytest
 from tooling.app_layout import AppLayout
 from tooling.codegen import create_module as create_module_mod
 from tooling.codegen.create_module import create_module
-from tooling.types.result import is_error, is_ok
+from tooling.types.result import Ok, is_error, is_ok
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ def test_create_module_never_overwrites_existing_files(
 ) -> None:
     # Simulate an existing directory the existence check misses
     # (e.g. a case-insensitive filesystem collision)
-    monkeypatch.setattr(AppLayout, "module_names", lambda _self: [])
+    monkeypatch.setattr(AppLayout, "module_names", lambda _self: Ok([]))
     (modules_path / "billing").mkdir()
     api = modules_path / "billing" / "api.py"
     api.write_text("keep me\n")
@@ -61,4 +61,15 @@ def test_template_error_writes_nothing(
 
     with pytest.raises(RuntimeError):
         create_module(layout, "billing")
+    assert not (modules_path / "billing").exists()
+
+
+def test_create_module_fails_on_invalid_module_directory(
+    layout: AppLayout, modules_path: Path
+) -> None:
+    (modules_path / "Invoices").mkdir()
+
+    res = create_module(layout, "billing")
+    assert is_error(res)
+    assert "Invoices" in res.error_message
     assert not (modules_path / "billing").exists()

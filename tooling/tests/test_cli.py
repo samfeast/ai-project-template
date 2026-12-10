@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,7 @@ def test_command_error_is_reported(app_root: Path, capsys: pytest.CaptureFixture
 
 
 def test_error_metadata_is_reported(capsys: pytest.CaptureFixture[str]) -> None:
+    @dataclass(frozen=True, kw_only=True)
     class CodedError(Error):
         error_code: str
 

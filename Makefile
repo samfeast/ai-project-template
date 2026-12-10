@@ -27,7 +27,7 @@ else printf '%s\n' "$$out"; printf "$${r}FAILED$${n} %s\n" '$(1)'; exit $$status
 endef
 
 .DEFAULT_GOAL := help
-.PHONY: help sync format run check \
+.PHONY: help sync sync-app sync-tooling format run check \
 	lint lint-ruff lint-format \
 	typecheck typecheck-app typecheck-tooling \
 	test test-app test-tooling
@@ -55,7 +55,8 @@ lint-format: ## ruff format check only
 
 typecheck: typecheck-app typecheck-tooling ## ty on app and tooling, each against its own venv
 
-typecheck-app: ## ty on app only
+# ty reads app's venv but runs from tooling's, so app's venv must be synced first
+typecheck-app: sync-app ## ty on app only
 	$(call step,ty (app),$(TY) --project app --python app/.venv)
 
 typecheck-tooling: ## ty on tooling only
@@ -72,9 +73,13 @@ test-tooling: ## pytest in tooling env only
 
 # --- actions -----------------------------------------------------------------
 
-sync: ## sync both venvs (app/.venv, tooling/.venv)
-	uv sync --project app
-	uv sync --project tooling
+sync: sync-app sync-tooling ## sync both venvs (app/.venv, tooling/.venv)
+
+sync-app: ## sync app's venv only
+	@uv sync --project app --quiet
+
+sync-tooling: ## sync tooling's venv only
+	@uv sync --project tooling --quiet
 
 format: ## ruff autofix + format (whole repo)
 	$(TOOLING) ruff check --fix .

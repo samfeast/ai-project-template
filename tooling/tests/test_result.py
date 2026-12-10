@@ -1,6 +1,9 @@
+from dataclasses import dataclass
+
 from tooling.types.result import Error
 
 
+@dataclass(frozen=True, kw_only=True)
 class CodedError(Error):
     error_code: str
     path: str

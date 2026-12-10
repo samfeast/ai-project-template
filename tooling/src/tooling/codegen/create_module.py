@@ -5,7 +5,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from tooling.app_layout import AppLayout
 from tooling.codegen.module_structure import get_module_scripts
-from tooling.types.result import Error, Ok, Result, is_error
+from tooling.types.result import Error, Ok, Result, is_error, unwrap_ok
 from tooling.utils import validate_module_name
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
@@ -30,11 +30,15 @@ class ScriptRenderer:
 
 
 def create_module(layout: AppLayout, module_name: str) -> Result[None, Error]:
-    res = validate_module_name(module_name)
-    if is_error(res):
-        return res
+    validate_module_name_res = validate_module_name(module_name)
+    if is_error(validate_module_name_res):
+        return validate_module_name_res
 
-    if module_name in layout.module_names():
+    existing_module_names_res = layout.module_names()
+    if is_error(existing_module_names_res):
+        return existing_module_names_res
+
+    if module_name in unwrap_ok(existing_module_names_res):
         return Error(error_message=f"Module already exists: {module_name}")
 
     print(f"Creating module: {module_name}...\n")
