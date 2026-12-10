@@ -1,17 +1,18 @@
 import argparse
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
 from tooling.app_layout import AppLayout, resolve_app_layout
 from tooling.cli import create_module_command
-from tooling.types.result import is_error, unwrap_ok
+from tooling.types.result import Error, Result, is_error, unwrap_ok
 
-type CommandFunc = Callable[[argparse.Namespace, AppLayout], int]
+type CommandFunc = Callable[[argparse.Namespace, AppLayout], Result[None, Error]]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(prog="tooling")
     parser.add_argument(
         "--app-root",
         type=Path,
@@ -26,7 +27,22 @@ def main(argv: list[str] | None = None) -> int:
 
     layout_res = resolve_app_layout(cast("Path", args.app_root))
     if is_error(layout_res):
-        raise layout_res
+        return _report_error(layout_res)
 
     func = cast("CommandFunc", args.func)
-    return func(args, unwrap_ok(layout_res))
+    res = func(args, unwrap_ok(layout_res))
+    if is_error(res):
+        return _report_error(res)
+
+    return 0
+
+
+def _report_error(error: Error) -> int:
+    details = ", ".join(f"{k}={v!r}" for k, v in error.metadata.items())
+    message = error.error_message
+
+    if details:
+        message += f" ({details})"
+
+    print(f"tooling: error: {message}", file=sys.stderr)
+    return 1

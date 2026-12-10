@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tooling.types.errors import ValidationError
-from tooling.types.result import Error, Ok, Result, is_error, is_ok
+from tooling.types.result import Ok, Result, is_error, is_ok
 from tooling.utils import validate_module_name
 
 
@@ -25,7 +25,7 @@ class AppLayout:
         ]
 
 
-def resolve_app_layout(app_root: Path) -> Result[AppLayout, Error]:
+def resolve_app_layout(app_root: Path) -> Result[AppLayout, ValidationError]:
     root = app_root.resolve()
     layout = AppLayout(root=root)
 
@@ -36,7 +36,7 @@ def resolve_app_layout(app_root: Path) -> Result[AppLayout, Error]:
     return Ok(layout)
 
 
-def _validate_app_layout(layout: AppLayout) -> Result[None, Error]:
+def _validate_app_layout(layout: AppLayout) -> Result[None, ValidationError]:
     root = layout.root
     if not (layout.root / "pyproject.toml").is_file():
         return ValidationError(error_message=f"Not an app root (no pyproject.toml): {root}")
