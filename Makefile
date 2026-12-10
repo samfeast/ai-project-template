@@ -39,7 +39,7 @@ help:
 		awk 'BEGIN {FS = ":.*## "}; {printf "  make %-19s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "Working with the source (codegen etc.) is the tooling CLI's job:"
-	@echo "  uv run --project tooling tooling --help"
+	@echo "  uv run --project tooling tooling --app-root app --help"
 
 # --- checks ------------------------------------------------------------------
 

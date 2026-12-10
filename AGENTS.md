@@ -84,6 +84,13 @@ anything that only READS or WRITES app code lives in tooling's.**
 - **Neither project depends on the other.** Tooling treats the app as files
   on disk (paths, parsing); it must never import or install the `app`
   package, because that would drag app's runtime deps into tooling's env.
+- **Tooling never assumes where the app is.** The app root (the directory
+  holding the app's `pyproject.toml`) is always passed in via the required
+  global `--app-root` option; there are no paths relative to tooling's own
+  source. Everything inside the app is located via `AppLayout`
+  (`tooling/src/tooling/app_layout.py`), the single place that knows the
+  app's internal layout. This keeps the two projects separable into
+  different repositories later.
 - Where dependencies go:
   - runtime dep of app code → `uv add --project app <dep>`
   - tool that *runs* app code (pytest) → `uv add --project app --dev <dep>`
@@ -143,8 +150,11 @@ Working with the source (tooling CLI):
 
 ```bash
 uv run --project tooling tooling --help
-uv run --project tooling tooling create-module --name <name>   # scaffold a module
+uv run --project tooling tooling --app-root app create-module --name <name>   # scaffold a module
 ```
+
+`--app-root` is a global option, so it goes **before** the subcommand. Make
+targets that call the tooling CLI (e.g. future checks) pass `--app-root app`.
 
 Module names must be lowercase snake_case (`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`,
 not a Python keyword). `create-module` never overwrites an existing file.

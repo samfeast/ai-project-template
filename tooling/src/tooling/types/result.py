@@ -11,8 +11,11 @@ class Ok[T]:
 
 @dataclass_transform(frozen_default=True, kw_only_default=True)
 @dataclass(frozen=True, kw_only=True)
-class Error:
+class Error(Exception):
     error_message: str
+
+    def __post_init__(self):
+        Exception.__init__(self, self.error_message)
 
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()

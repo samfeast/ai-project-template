@@ -1,15 +1,16 @@
 import argparse
 
+from tooling.app_layout import AppLayout
 from tooling.cli.utils import SubparserRegistry
 from tooling.codegen.create_module import create_module
 from tooling.types.result import is_error
 
 
-def _execute(args: argparse.Namespace) -> int:
-    res = create_module(args.name)
+def _execute(args: argparse.Namespace, layout: AppLayout) -> int:
+    res = create_module(layout, args.name)
     if is_error(res):
-        print(res.error_message)
-        return 1
+        raise res
+
     return 0
 
 
