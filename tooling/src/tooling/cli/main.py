@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import cast
 
 from tooling.app_layout import AppLayout, resolve_app_layout
-from tooling.cli import create_module_command
+from tooling.cli import create_module_command, rename_package_command
 from tooling.types.result import Error, Result, is_error, unwrap_ok
 
 type CommandFunc = Callable[[argparse.Namespace, AppLayout], Result[None, Error]]
@@ -22,6 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     create_module_command.register(subparsers)
+    rename_package_command.register(subparsers)
 
     args = parser.parse_args(argv)
 

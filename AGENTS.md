@@ -158,6 +158,7 @@ Working with the source (tooling CLI):
 ```bash
 uv run --project tooling tooling --help
 uv run --project tooling tooling --app-root app create-module --name <name>   # scaffold a module
+uv run --project tooling tooling --app-root app rename-package --name <name>  # one-off: rename the `app` package
 ```
 
 `--app-root` is a global option, so it goes **before** the subcommand. Make
@@ -165,6 +166,13 @@ targets that call the tooling CLI (e.g. future checks) pass `--app-root app`.
 
 Module names must be lowercase snake_case (`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`,
 not a Python keyword). `create-module` never overwrites an existing file.
+
+`rename-package` renames the app's import package (the default is `app`):
+it moves `src/<old>/` and updates the package name and console-script
+targets in the app's `pyproject.toml`. The console script stays named `app`,
+so `uv run app` and the Makefile never change; `uv.lock` refreshes on the
+next `uv run`. It's a one-off for fresh projects: it refuses once any code
+imports the package by name, since those imports would need rewriting.
 
 `uv run --project X ...` syncs X's env automatically, so `make sync` is
 rarely needed explicitly.
