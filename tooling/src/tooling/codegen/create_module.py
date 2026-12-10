@@ -4,7 +4,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from tooling.app_layout import AppLayout
-from tooling.codegen.module_structure import get_module_scripts
+from tooling.codegen.module_structure import MODULE_SCRIPTS
 from tooling.types.result import Error, Ok, Result, is_error, unwrap_ok
 from tooling.utils import validate_module_name
 
@@ -51,10 +51,11 @@ def create_module(layout: AppLayout, module_name: str) -> Result[None, Error]:
             path=module_path / script.path,
             content=script_renderer.render(
                 template_name=script.template,
-                variables=script.variables,
+                variables=script.variables
+                | {"PACKAGE_NAME": layout.package_name, "MODULE_NAME": module_name},
             ),
         )
-        for script in get_module_scripts(module_name)
+        for script in MODULE_SCRIPTS
     ]
 
     try:

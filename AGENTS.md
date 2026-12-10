@@ -91,6 +91,13 @@ anything that only READS or WRITES app code lives in tooling's.**
   (`tooling/src/tooling/app_layout.py`), the single place that knows the
   app's internal layout. This keeps the two projects separable into
   different repositories later.
+- **Tooling never assumes the app's package name either.** `app` is only
+  the default. `resolve_app_layout` derives the package name from the app's
+  `pyproject.toml` exactly as `uv_build` does (`[tool.uv.build-backend]
+  module-name`, else the normalised `[project] name`), and everything uses
+  `AppLayout.package_name` / `package_path`. Never spell `"app"` as a package
+  name in tooling code or templates (templates get `{{ PACKAGE_NAME }}`). The
+  tooling test fixtures run under both `app` and `my_proj` to catch this.
 - Where dependencies go:
   - runtime dep of app code → `uv add --project app <dep>`
   - tool that *runs* app code (pytest) → `uv add --project app --dev <dep>`

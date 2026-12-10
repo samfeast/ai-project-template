@@ -19,9 +19,9 @@ def test_invalid_app_root_fails(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert "Not an app root" in capsys.readouterr().err
 
 
-def test_create_module_via_cli(app_root: Path) -> None:
+def test_create_module_via_cli(app_root: Path, package_name: str) -> None:
     assert main(["--app-root", str(app_root), "create-module", "--name", "billing"]) == 0
-    assert (app_root / "src" / "app" / "modules" / "billing" / "api.py").is_file()
+    assert (app_root / "src" / package_name / "modules" / "billing" / "api.py").is_file()
 
 
 def test_command_error_is_reported(app_root: Path, capsys: pytest.CaptureFixture[str]) -> None:
