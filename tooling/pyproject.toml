@@ -7,12 +7,11 @@ authors = [
     { name = "Sam Feast", email = "97102331+samfeast@users.noreply.github.com" }
 ]
 requires-python = ">=3.14"
-# Only tools that *read* or *write* app code belong here
-# Tools that *run* app code live in app
+# Only tools that *read* or *write* project code belong here
+# Tools that *run* project code live in that project
 dependencies = [
     "jinja2>=3.1.6",
     "ruff>=0.17.6",
-    "tomlkit>=0.15.3",
     "ty>=1.2.0",
 ]
 

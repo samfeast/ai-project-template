@@ -2,13 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from tooling.app_layout import AppLayout, resolve_app_layout
+from tooling.codegen import render as render_mod
+from tooling.project_layout import ProjectLayout, resolve_project_layout
 from tooling.types.result import is_ok, unwrap_ok
 
 
-# Every test using an app root runs once per package name, so any code that
-# hardcodes the default "app" package fails under "my_proj"
-@pytest.fixture(params=["app", "my_proj"])
+# Every test using a project root runs once per package name, so any code that
+# hardcodes a package name (e.g. "example") fails under the other
+@pytest.fixture(params=["example", "my_proj"])
 def package_name(request: pytest.FixtureRequest) -> str:
     name = request.param
     assert isinstance(name, str)
@@ -16,8 +17,9 @@ def package_name(request: pytest.FixtureRequest) -> str:
 
 
 @pytest.fixture
-def app_root(tmp_path: Path, package_name: str) -> Path:
-    root = tmp_path / "app"
+def project_root(tmp_path: Path, package_name: str) -> Path:
+    # Deliberately not named after the package: the two are independent
+    root = tmp_path / "project_dir"
     package = root / "src" / package_name
     (package / "modules").mkdir(parents=True)
     (package / "__init__.py").write_text("")
@@ -26,12 +28,28 @@ def app_root(tmp_path: Path, package_name: str) -> Path:
 
 
 @pytest.fixture
-def layout(app_root: Path) -> AppLayout:
-    res = resolve_app_layout(app_root)
+def layout(project_root: Path) -> ProjectLayout:
+    res = resolve_project_layout(project_root)
     assert is_ok(res)
     return unwrap_ok(res)
 
 
 @pytest.fixture
-def modules_path(layout: AppLayout) -> Path:
+def modules_path(layout: ProjectLayout) -> Path:
     return layout.modules_path
+
+
+@pytest.fixture
+def render_calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, str]]:
+    """Record the variables each template is rendered with, keyed by template name."""
+    seen: dict[str, dict[str, str]] = {}
+    original = render_mod.TemplateRenderer.render
+
+    def recording_render(
+        self: render_mod.TemplateRenderer, *, template_name: str, variables: dict[str, str]
+    ) -> str:
+        seen[template_name] = variables
+        return original(self, template_name=template_name, variables=variables)
+
+    monkeypatch.setattr(render_mod.TemplateRenderer, "render", recording_render)
+    return seen

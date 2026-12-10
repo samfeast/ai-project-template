@@ -11,12 +11,13 @@ from tooling.utils import validate_module_name, validate_package_name
 _IGNORED_DIRS = frozenset({"__pycache__"})
 
 
-# Tooling doesn't rely on the app being in a specific place on disk, instead
-# the caller must provide the path to the app. Nor does it rely on the app's
-# package name: like the build backend (uv_build), it derives it from the app's
-# pyproject.toml. Construct via resolve_app_layout, which validates both.
+# Tooling doesn't rely on a project being in a specific place on disk, instead
+# the caller must provide the path to the project. Nor does it rely on the
+# project's package name: like the build backend (uv_build), it derives it from
+# the project's pyproject.toml. Construct via resolve_project_layout, which
+# validates both (create_project builds one directly, before the project exists).
 @dataclass(frozen=True)
-class AppLayout:
+class ProjectLayout:
     root: Path
     package_name: str
 
@@ -47,12 +48,12 @@ class AppLayout:
         return Ok(names)
 
 
-def resolve_app_layout(app_root: Path) -> Result[AppLayout, ValidationError]:
-    root = app_root.resolve()
+def resolve_project_layout(project_root: Path) -> Result[ProjectLayout, ValidationError]:
+    root = project_root.resolve()
 
     pyproject_path = root / "pyproject.toml"
     if not pyproject_path.is_file():
-        return ValidationError(error_message=f"Not an app root (no pyproject.toml): {root}")
+        return ValidationError(error_message=f"Not a project root (no pyproject.toml): {root}")
 
     try:
         pyproject = tomllib.loads(pyproject_path.read_text())
@@ -65,9 +66,9 @@ def resolve_app_layout(app_root: Path) -> Result[AppLayout, ValidationError]:
             error_message=f"{package_name_res.error_message} (in {pyproject_path})"
         )
 
-    layout = AppLayout(root=root, package_name=unwrap_ok(package_name_res))
+    layout = ProjectLayout(root=root, package_name=unwrap_ok(package_name_res))
 
-    res = _validate_app_layout(layout)
+    res = _validate_project_layout(layout)
     if is_error(res):
         return res
 
@@ -75,7 +76,7 @@ def resolve_app_layout(app_root: Path) -> Result[AppLayout, ValidationError]:
 
 
 def package_name_from_pyproject(pyproject: dict[str, Any]) -> Result[str, ValidationError]:
-    # Derive the app's import package name the same way uv_build does
+    # Derive the project's import package name the same way uv_build does
     module_name = (
         pyproject.get("tool", {}).get("uv", {}).get("build-backend", {}).get("module-name")
     )
@@ -103,18 +104,18 @@ def package_name_from_pyproject(pyproject: dict[str, Any]) -> Result[str, Valida
     return Ok(package_name)
 
 
-def _validate_app_layout(layout: AppLayout) -> Result[None, ValidationError]:
+def _validate_project_layout(layout: ProjectLayout) -> Result[None, ValidationError]:
     root = layout.root
 
     if not (layout.package_path / "__init__.py").is_file():
         return ValidationError(
-            error_message=f"Not an app root (missing package "
+            error_message=f"Not a project root (missing package "
             f"{(layout.package_path / '__init__.py').relative_to(root)}): {root}"
         )
 
     if not layout.modules_path.is_dir():
         return ValidationError(
-            error_message=f"Not an app root (missing {layout.modules_path.relative_to(root)}): "
+            error_message=f"Not a project root (missing {layout.modules_path.relative_to(root)}): "
             f"{root}"
         )
 

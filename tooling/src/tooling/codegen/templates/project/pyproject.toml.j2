@@ -1,0 +1,26 @@
+[project]
+name = "{{ PACKAGE_NAME }}"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = []
+
+# The console script is called `app` in every project, so `uv run app`
+# (and `make run-<project>`) runs any of them
+[project.scripts]
+app = "{{ PACKAGE_NAME }}.main:main"
+
+# Only tools that *run* this project's code belong here
+# Tools that *read* or *write* it (e.g. ruff) live in tooling
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["src"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"

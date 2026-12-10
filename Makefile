@@ -1,17 +1,22 @@
-# Argument-free checks and actions over the project
+# Argument-free checks and actions, each run against one project
+#
+# The project is part of the target name: `make check-example` runs every
+# check on example/, and `make check-tooling` on the tooling itself. This file
+# should hold no other logic and take no arguments. Anything that needs more
+# complex behaviour should live in the tooling CLI.
 
-# This file should hold no logic and take no arguments. Anything that needs 
-# more complex behaviour should live in the tooling CLI.
+# NOTE: anything that RUNS a project's code runs in that project's venv
+# (<project>/.venv); anything that only READS/WRITES it runs in tooling's venv.
 
-# NOTE: anything that RUNS app code lives in app's venv (app/.venv);
-# anything that only READS/WRITES app code lives in tooling's venv (tooling/.venv).
+# NOTE: no target prefix may be a prefix of another (e.g. `lint-%` alongside
+# `lint-ruff-%`). GNU make 3.81, which macOS ships, picks the first matching
+# pattern rule rather than the most specific one.
 
-# Keep going after a failed target so `make check` reports every failure in
-# one run, rather than exiting after the first failure
+# Keep going after a failed target so `make check-<project>` reports every
+# failure in one run, rather than exiting after the first failure
 MAKEFLAGS += -k
 
 TOOLING := uv run --project tooling
-APP     := uv run --project app
 
 TY = $(TOOLING) ty check --config-file ty.toml
 
@@ -27,63 +32,51 @@ else printf '%s\n' "$$out"; printf "$${r}FAILED$${n} %s\n" '$(1)'; exit $$status
 endef
 
 .DEFAULT_GOAL := help
-.PHONY: help sync sync-app sync-tooling format run check \
-	lint lint-ruff lint-format \
-	typecheck typecheck-app typecheck-tooling \
-	test test-app test-tooling
+.PHONY: help
 
 # Help is generated from the `## description` on each target line
 help:
-	@echo "Checks and actions:"
-	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*## "}; {printf "  make %-19s %s\n", $$1, $$2}'
+	@echo "Checks and actions, where <project> is a project directory (e.g. example)"
+	@echo "or tooling:"
+	@grep -E '^[a-z%-]+:.*## ' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*## "}; {sub(/%/, "<project>", $$1); printf "  make %-34s %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Working with the source (codegen etc.) is the tooling CLI's job:"
-	@echo "  uv run --project tooling tooling --app-root app --help"
+	@echo "Working with the source (creating projects and modules) is the tooling CLI's job:"
+	@echo "  uv run --project tooling tooling --project-root <project> --help"
 
 # --- checks ------------------------------------------------------------------
 
-check: lint typecheck test ## run every check, reporting all failures
+check-%: lint-% typecheck-% test-% ## run every check, reporting all failures
+	@:
 
-lint: lint-ruff lint-format ## ruff lint + format check (whole repo)
+lint-%: ruff-check-% ruff-format-check-% ## ruff lint + format check
+	@:
 
-lint-ruff: ## ruff lint only
-	$(call step,ruff lint,$(TOOLING) ruff check .)
+ruff-check-%: ## ruff lint only
+	$(call step,ruff lint ($*),$(TOOLING) ruff check $*)
 
-lint-format: ## ruff format check only
-	$(call step,ruff format check,$(TOOLING) ruff format --check .)
+ruff-format-check-%: ## ruff format check only
+	$(call step,ruff format check ($*),$(TOOLING) ruff format --check $*)
 
-typecheck: typecheck-app typecheck-tooling ## ty on app and tooling, each against its own venv
-
-# ty reads app's venv but runs from tooling's, so app's venv must be synced first
-typecheck-app: sync-app ## ty on app only
-	$(call step,ty (app),$(TY) --project app --python app/.venv)
-
-typecheck-tooling: ## ty on tooling only
-	$(call step,ty (tooling),$(TY) --project tooling --python tooling/.venv)
-
-test: test-app test-tooling ## pytest in app env, then tooling env
+# ty reads the project's venv but runs from tooling's, so the project's venv
+# must be synced first
+typecheck-%: sync-% ## ty, against the project's own venv
+	$(call step,ty ($*),$(TY) --project $* --python $*/.venv)
 
 # pytest exits 5 when no tests are collected - treat that as success
-test-app: ## pytest in app env only
-	$(call step,pytest (app),$(APP) pytest app || [ $$? -eq 5 ])
-
-test-tooling: ## pytest in tooling env only
-	$(call step,pytest (tooling),$(TOOLING) pytest tooling || [ $$? -eq 5 ])
+test-%: ## pytest, in the project's own venv
+	$(call step,pytest ($*),uv run --project $* pytest $* || [ $$? -eq 5 ])
 
 # --- actions -----------------------------------------------------------------
 
-sync: sync-app sync-tooling ## sync both venvs (app/.venv, tooling/.venv)
+# --exit-zero so formatting still runs when lint errors remain that can't be
+# fixed automatically (ruff still prints them; check-<project> still fails)
+format-%: ## ruff autofix + format
+	$(TOOLING) ruff check --fix --exit-zero $*
+	$(TOOLING) ruff format $*
 
-sync-app: ## sync app's venv only
-	@uv sync --project app --quiet
+sync-%: ## sync the project's venv
+	@uv sync --project $* --quiet
 
-sync-tooling: ## sync tooling's venv only
-	@uv sync --project tooling --quiet
-
-format: ## ruff autofix + format (whole repo)
-	$(TOOLING) ruff check --fix .
-	$(TOOLING) ruff format .
-
-run: ## run the app
-	$(APP) app
+run-%: ## run the project's `app` console script
+	uv run --project $* app

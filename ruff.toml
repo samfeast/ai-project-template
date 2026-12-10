@@ -1,9 +1,9 @@
-# Shared ruff config for the whole repo (app + tooling)
+# Shared ruff config for the whole repo (every project + tooling)
 
 line-length = 100
 target-version = "py314"
 
-src = ["app/src", "tooling/src"]
+src = ["*/src"]
 
 [lint]
 select = [

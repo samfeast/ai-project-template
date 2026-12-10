@@ -1,7 +1,7 @@
 {
     "folders": [
         {
-            "path": "app"
+            "path": "example"
         },
         {
             "path": "tooling"
@@ -15,7 +15,7 @@
             "${workspaceFolder:tooling}/.venv/bin/ruff"
         ],
         "files.exclude": {
-            "app": true,
+            "example": true,
             "tooling": true
         }
     }

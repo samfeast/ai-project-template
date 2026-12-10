@@ -1,0 +1,26 @@
+from pathlib import Path
+
+from tooling.codegen.render import TemplateFile
+
+# Files of a new project, grouped by the ProjectLayout directory they're
+# relative to, so the layout itself (src/<package>/modules) is only ever
+# defined by ProjectLayout. All are rendered with:
+#   PACKAGE_NAME: the project's import package, e.g. "example"
+
+# Relative to ProjectLayout.root
+ROOT_FILES: tuple[TemplateFile, ...] = (
+    TemplateFile(path=Path("pyproject.toml"), template="project/pyproject.toml.j2"),
+    TemplateFile(path=Path("README.md"), template="project/README.md.j2"),
+    TemplateFile(path=Path(".python-version"), template="project/python-version.j2"),
+)
+
+# Relative to ProjectLayout.package_path
+PACKAGE_FILES: tuple[TemplateFile, ...] = (
+    TemplateFile(path=Path("__init__.py"), template="project/package_init.py.j2"),
+    TemplateFile(path=Path("main.py"), template="project/main.py.j2"),
+)
+
+# Relative to ProjectLayout.modules_path
+MODULES_FILES: tuple[TemplateFile, ...] = (
+    TemplateFile(path=Path("__init__.py"), template="project/modules_init.py.j2"),
+)

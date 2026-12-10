@@ -1,16 +1,12 @@
-from dataclasses import dataclass, field
 from pathlib import Path
 
+from tooling.codegen.render import TemplateFile
 
-@dataclass(frozen=True)
-class ModuleScript:
-    path: Path
-    template: str
-    variables: dict[str, str] = field(default_factory=dict)
-
-
-MODULE_SCRIPTS: tuple[ModuleScript, ...] = (
-    ModuleScript(path=Path("__init__.py"), template="module_init.py.j2"),
-    ModuleScript(path=Path("api.py"), template="api.py.j2"),
-    ModuleScript(path=Path("tests/__init__.py"), template="test_init.py.j2"),
+# Files of a new module, relative to the module's directory. Rendered with:
+#   PACKAGE_NAME: the project's import package, e.g. "example"
+#   MODULE_NAME:  the module being created, e.g. "billing"
+MODULE_FILES: tuple[TemplateFile, ...] = (
+    TemplateFile(path=Path("__init__.py"), template="module/module_init.py.j2"),
+    TemplateFile(path=Path("api.py"), template="module/api.py.j2"),
+    TemplateFile(path=Path("tests/__init__.py"), template="module/test_init.py.j2"),
 )

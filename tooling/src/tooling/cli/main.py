@@ -4,34 +4,32 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-from tooling.app_layout import AppLayout, resolve_app_layout
-from tooling.cli import create_module_command, rename_package_command
-from tooling.types.result import Error, Result, is_error, unwrap_ok
+from tooling.cli import create_module_command, create_project_command
+from tooling.types.result import Error, Result, is_error
 
-type CommandFunc = Callable[[argparse.Namespace, AppLayout], Result[None, Error]]
+# Commands receive the raw --project-root: those that work on an existing
+# project resolve (and so validate) it with resolve_project_layout themselves,
+# since create-project runs before there is anything to resolve
+type CommandFunc = Callable[[argparse.Namespace, Path], Result[None, Error]]
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tooling")
     parser.add_argument(
-        "--app-root",
+        "--project-root",
         type=Path,
         required=True,
-        help="path to the app project (the directory containing its pyproject.toml)",
+        help="path to the project: the directory containing its pyproject.toml",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    create_project_command.register(subparsers)
     create_module_command.register(subparsers)
-    rename_package_command.register(subparsers)
 
     args = parser.parse_args(argv)
 
-    layout_res = resolve_app_layout(cast("Path", args.app_root))
-    if is_error(layout_res):
-        return _report_error(layout_res)
-
     func = cast("CommandFunc", args.func)
-    res = func(args, unwrap_ok(layout_res))
+    res = func(args, cast("Path", args.project_root))
     if is_error(res):
         return _report_error(res)
 
