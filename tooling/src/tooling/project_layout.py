@@ -1,4 +1,3 @@
-import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,11 +10,9 @@ from tooling.utils import validate_module_name, validate_package_name
 _IGNORED_DIRS = frozenset({"__pycache__"})
 
 
-# Tooling doesn't rely on a project being in a specific place on disk, instead
-# the caller must provide the path to the project. Nor does it rely on the
-# project's package name: like the build backend (uv_build), it derives it from
-# the project's pyproject.toml. Construct via resolve_project_layout, which
-# validates both (create_project builds one directly, before the project exists).
+# Tooling doesn't rely on a project being in a specific place on disk,
+# instead the caller must provide the path to the project. It reads the
+# package name from the pyproject.toml, and then validates its structure
 @dataclass(frozen=True)
 class ProjectLayout:
     root: Path
@@ -60,7 +57,7 @@ def resolve_project_layout(project_root: Path) -> Result[ProjectLayout, Validati
     except tomllib.TOMLDecodeError as e:
         return ValidationError(error_message=f"Invalid TOML in {pyproject_path}: {e}")
 
-    package_name_res = package_name_from_pyproject(pyproject)
+    package_name_res = _package_name_from_pyproject(pyproject)
     if is_error(package_name_res):
         return ValidationError(
             error_message=f"{package_name_res.error_message} (in {pyproject_path})"
@@ -75,33 +72,23 @@ def resolve_project_layout(project_root: Path) -> Result[ProjectLayout, Validati
     return Ok(layout)
 
 
-def package_name_from_pyproject(pyproject: dict[str, Any]) -> Result[str, ValidationError]:
-    # Derive the project's import package name the same way uv_build does
-    module_name = (
-        pyproject.get("tool", {}).get("uv", {}).get("build-backend", {}).get("module-name")
-    )
-    if module_name is not None:
-        if not isinstance(module_name, str):
-            return ValidationError(
-                error_message="[tool.uv.build-backend] module-name must be a string"
-            )
-        if "." in module_name:
-            return ValidationError(
-                error_message=f"[tool.uv.build-backend] module-name {module_name!r} is dotted: "
-                "namespace packages are not supported"
-            )
-        package_name = module_name
-    else:
-        project_name = pyproject.get("project", {}).get("name")
-        if not isinstance(project_name, str):
-            return ValidationError(error_message="Missing [project] name")
-        package_name = re.sub(r"[-_.]+", "_", project_name).lower()
+def _package_name_from_pyproject(pyproject: dict[str, Any]) -> Result[str, ValidationError]:
+    build_backend = pyproject.get("tool", {}).get("uv", {}).get("build-backend", {})
+    if "module-name" in build_backend:
+        return ValidationError(
+            error_message="[tool.uv.build-backend] module-name is not supported: "
+            "the package name is always the [project] name"
+        )
 
-    res = validate_package_name(package_name)
+    project_name = pyproject.get("project", {}).get("name")
+    if not isinstance(project_name, str):
+        return ValidationError(error_message="Missing [project] name")
+
+    res = validate_package_name(project_name)
     if is_error(res):
         return res
 
-    return Ok(package_name)
+    return Ok(project_name)
 
 
 def _validate_project_layout(layout: ProjectLayout) -> Result[None, ValidationError]:

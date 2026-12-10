@@ -5,7 +5,7 @@ import pytest
 
 from tooling.project_layout import (
     ProjectLayout,
-    package_name_from_pyproject,
+    _package_name_from_pyproject,
     resolve_project_layout,
 )
 from tooling.types.result import is_error, is_ok, unwrap_ok
@@ -64,44 +64,24 @@ def test_rejects_package_without_modules_dir(project_root: Path, package_name: s
     assert "modules" in res.error_message
 
 
-def test_resolves_module_name_override(project_root: Path, package_name: str) -> None:
+def test_rejects_module_name_override(project_root: Path, package_name: str) -> None:
     (project_root / "pyproject.toml").write_text(
-        f'[project]\nname = "something-else"\n\n'
+        f'[project]\nname = "{package_name}"\n\n'
         f'[tool.uv.build-backend]\nmodule-name = "{package_name}"\n'
     )
     res = resolve_project_layout(project_root)
+    assert is_error(res)
+    assert "module-name is not supported" in res.error_message
+
+
+# --- _package_name_from_pyproject -------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["example", "my_proj", "v2"])
+def test_package_name_is_project_name(name: str) -> None:
+    res = _package_name_from_pyproject({"project": {"name": name}})
     assert is_ok(res)
-    assert unwrap_ok(res).package_name == package_name
-
-
-# --- package_name_from_pyproject -------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("project_name", "expected"),
-    [
-        ("app", "app"),
-        ("my_proj", "my_proj"),
-        ("my-proj", "my_proj"),
-        ("My-Proj", "my_proj"),
-        ("my.proj", "my_proj"),
-        ("my--proj", "my_proj"),
-    ],
-)
-def test_package_name_is_normalised_project_name(project_name: str, expected: str) -> None:
-    res = package_name_from_pyproject({"project": {"name": project_name}})
-    assert is_ok(res)
-    assert unwrap_ok(res) == expected
-
-
-def test_module_name_takes_precedence_over_project_name() -> None:
-    pyproject = {
-        "project": {"name": "app"},
-        "tool": {"uv": {"build-backend": {"module-name": "x"}}},
-    }
-    res = package_name_from_pyproject(pyproject)
-    assert is_ok(res)
-    assert unwrap_ok(res) == "x"
+    assert unwrap_ok(res) == name
 
 
 @pytest.mark.parametrize(
@@ -109,15 +89,20 @@ def test_module_name_takes_precedence_over_project_name() -> None:
     [
         ({}, "Missing [project] name"),
         ({"project": {"name": 1}}, "Missing [project] name"),
-        ({"tool": {"uv": {"build-backend": {"module-name": 1}}}}, "must be a string"),
-        ({"tool": {"uv": {"build-backend": {"module-name": "a.b"}}}}, "dotted"),
-        ({"tool": {"uv": {"build-backend": {"module-name": "MyProj"}}}}, "Invalid package name"),
+        # Names uv_build would normalise are rejected, not normalised
+        ({"project": {"name": "my-proj"}}, "Invalid package name 'my-proj'"),
+        ({"project": {"name": "My_Proj"}}, "Invalid package name 'My_Proj'"),
+        ({"project": {"name": "my.proj"}}, "Invalid package name 'my.proj'"),
         ({"project": {"name": "class"}}, "reserved Python keyword"),
         ({"project": {"name": "1proj"}}, "Invalid package name"),
+        (
+            {"project": {"name": "x"}, "tool": {"uv": {"build-backend": {"module-name": "x"}}}},
+            "module-name is not supported",
+        ),
     ],
 )
 def test_package_name_errors(pyproject: dict[str, Any], message: str) -> None:
-    res = package_name_from_pyproject(pyproject)
+    res = _package_name_from_pyproject(pyproject)
     assert is_error(res)
     assert message in res.error_message
 

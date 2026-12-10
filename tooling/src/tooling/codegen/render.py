@@ -6,18 +6,12 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from tooling.types.result import Error, Ok, Result
 
-TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
+_TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 
 @dataclass(frozen=True)
 class TemplateFile:
-    """A file to generate: `template` rendered to `path`.
-
-    `path` is relative to the directory the file set is written into. The
-    template receives the variables shared by its file set (see the callers of
-    render_files), merged with its own `variables`.
-    """
-
+    # A file to generate, rendering `template` to `path`
     path: Path
     template: str
     variables: dict[str, str] = field(default_factory=dict)
@@ -32,7 +26,7 @@ class RenderedFile:
 class TemplateRenderer:
     def __init__(self) -> None:
         self.env = Environment(
-            loader=FileSystemLoader(TEMPLATE_DIR),
+            loader=FileSystemLoader(_TEMPLATE_DIR),
             undefined=StrictUndefined,
             keep_trailing_newline=True,
         )
@@ -42,7 +36,10 @@ class TemplateRenderer:
 
 
 def render_files(
-    base_path: Path, files: Iterable[TemplateFile], shared_variables: dict[str, str]
+    *,
+    base_path: Path,
+    files: Iterable[TemplateFile],
+    shared_variables: dict[str, str],
 ) -> list[RenderedFile]:
     renderer = TemplateRenderer()
     return [
@@ -57,8 +54,7 @@ def render_files(
     ]
 
 
-def write_files(files: Iterable[RenderedFile], *, display_root: Path) -> Result[None, Error]:
-    """Write rendered files, creating parent directories. Never overwrites a file."""
+def write_files(*, files: Iterable[RenderedFile], display_root: Path) -> Result[None, Error]:
     try:
         for file in files:
             file.path.parent.mkdir(parents=True, exist_ok=True)

@@ -100,10 +100,12 @@ tooling's.**
   that knows a project's internal layout. This keeps tooling separable into
   a different repository later.
 - **Tooling never assumes a project's package name either.**
-  `resolve_project_layout` derives it from the project's `pyproject.toml`
-  exactly as `uv_build` does (`[tool.uv.build-backend] module-name`, else the
-  normalised `[project] name`), and everything uses
-  `ProjectLayout.package_name` / `package_path`. Never hardcode a package
+  `resolve_project_layout` reads it from the project's `pyproject.toml`: the
+  package name **is** the `[project] name`, which must already be a valid
+  snake_case package name (so `uv_build` maps it to itself and the two always
+  agree). Names `uv_build` would normalise (`My-Proj`) and
+  `[tool.uv.build-backend] module-name` overrides are rejected, not
+  supported. Everything uses `ProjectLayout.package_name` / `package_path`. Never hardcode a package
   name in tooling code or templates (templates get `{{ PACKAGE_NAME }}`). The
   tooling test fixtures run under both `example` and `my_proj` to catch this.
 - **Projects are generated, never edited into shape.** `create-project`

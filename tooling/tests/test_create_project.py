@@ -8,7 +8,7 @@ from tooling.codegen import render as render_mod
 from tooling.codegen.create_module import create_module
 from tooling.codegen.create_project import create_project
 from tooling.codegen.project_structure import MODULES_FILES, PACKAGE_FILES, ROOT_FILES
-from tooling.project_layout import resolve_project_layout
+from tooling.project_layout import ProjectLayout, resolve_project_layout
 from tooling.types.result import is_error, is_ok, unwrap_ok
 
 
@@ -29,9 +29,11 @@ def test_generates_project(tmp_path: Path, package_name: str) -> None:
         f"src/{package_name}/main.py",
         f"src/{package_name}/modules/__init__.py",
     }
+    # Templates and ProjectLayout must agree: what create-project generates is
+    # exactly what resolve_project_layout accepts as this project
     layout = resolve_project_layout(root)
     assert is_ok(layout)
-    assert unwrap_ok(layout).package_name == package_name
+    assert unwrap_ok(layout) == ProjectLayout(root=root.resolve(), package_name=package_name)
 
 
 def test_pyproject_names_package_and_console_script(tmp_path: Path, package_name: str) -> None:

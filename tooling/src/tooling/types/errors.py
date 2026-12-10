@@ -10,7 +10,6 @@ For example:
         status_code: int
 
     return HttpError(error_message="HttpError", status_code=404)
-
 """
 
 from dataclasses import dataclass

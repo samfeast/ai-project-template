@@ -19,11 +19,10 @@ def create_module(layout: ProjectLayout, module_name: str) -> Result[None, Error
 
     module_path = layout.modules_path / module_name
 
-    # Render everything before writing anything
     rendered_files = render_files(
-        module_path,
-        MODULE_FILES,
-        {"PACKAGE_NAME": layout.package_name, "MODULE_NAME": module_name},
+        base_path=module_path,
+        files=MODULE_FILES,
+        shared_variables={"PACKAGE_NAME": layout.package_name, "MODULE_NAME": module_name},
     )
 
     print(f"Creating module: {module_name}...\n")
@@ -33,4 +32,4 @@ def create_module(layout: ProjectLayout, module_name: str) -> Result[None, Error
     except FileExistsError as e:
         return Error(error_message=f"Refusing to overwrite existing path: {e.filename}")
 
-    return write_files(rendered_files, display_root=layout.modules_path)
+    return write_files(files=rendered_files, display_root=layout.modules_path)
