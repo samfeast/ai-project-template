@@ -10,7 +10,7 @@ requires-python = ">=3.14"
 dependencies = []
 
 [project.scripts]
-app = "app:main"
+app = "app.main:main"
 
 # Only tools that *run* app code belong here
 # Tools that *read* or *write* app code (e.g. ruff) live in tooling

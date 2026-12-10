@@ -42,17 +42,32 @@ discussion; if one seems wrong, raise it rather than working around it.
   internals, including failure paths of private functions).
 - Adding a public API = write the function in `api.py`. One step, one file.
   There is deliberately no `__all__` / re-export bookkeeping: a single
-  source of truth means no drift.
+  source of truth means no drift. `api.py` defines its public functions
+  directly (they may delegate to internals); it never re-exports names
+  imported from elsewhere.
+
+### Types: one built-in shared-types module
+
+- **Every type that crosses a module boundary is defined in the built-in
+  types module** (a module under `app/modules/`, like any other; its name is
+  still an open question). It has a fixed place in the dependency flow:
+  - every other module may import it (through its `api.py`, as usual);
+  - it imports no other module.
+- Consequently a user-defined module's `api.py` **never declares types**:
+  its signatures use built-in types or Python/stdlib types only.
+- Types used only inside one module live in that module's
+  `internal/types.py` and must never appear in its `api.py` signatures.
 
 ### Package layout
 
 - **Every directory under any `src/` tree contains an `__init__.py`** — no
   namespace packages, no exceptions. All contain no code (the codegen emits a
-  marker docstring in module-level and module `tests/` `__init__.py` files);
-  only `api.py` files carry content. This includes `app/modules/` and each
-  module's `tests/` directory.
-- `app/src/app/__init__.py` anchors the `app` package (needed by `uv_build`
-  and the `app` console script).
+  marker docstring in module-level and module `tests/` `__init__.py` files).
+  This includes `app/modules/` and each module's `tests/` and `internal/`
+  directories.
+- `app/src/app/__init__.py` anchors the `app` package (needed by `uv_build`)
+  and is empty like every other `__init__.py`. The `app` console script's
+  entry point is `app/src/app/main.py` (`app.main:main`).
 
 ### Repo structure: two independent uv projects (no workspace)
 
@@ -131,5 +146,17 @@ uv run --project tooling tooling --help
 uv run --project tooling tooling create-module --name <name>   # scaffold a module
 ```
 
+Module names must be lowercase snake_case (`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`,
+not a Python keyword). `create-module` never overwrites an existing file.
+
 `uv run --project X ...` syncs X's env automatically, so `make sync` is
 rarely needed explicitly.
+
+## Open questions
+
+- **Static-analysis tooling** for the two architectural properties
+  (import-linter, grimp directly, or a bespoke linter).
+- **Name of the built-in types module.**
+- **The AGENTS.md shipped inside generated projects** — not yet written.
+- **How projects are generated and updated from the template** (GitHub
+  template repo, copier, or tooling distributed as a versioned package).
