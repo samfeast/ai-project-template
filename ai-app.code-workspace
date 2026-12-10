@@ -1,15 +1,22 @@
 {
     "folders": [
         {
+            "path": "app"
+        },
+        {
+            "path": "tooling"
+        },
+        {
             "path": "."
         }
     ],
     "settings": {
-        "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
-        "python.analysis.extraPaths": [
-            "${workspaceFolder}/app/src",
-            "${workspaceFolder}/tooling/src"
+        "ruff.path": [
+            "${workspaceFolder:tooling}/.venv/bin/ruff"
         ],
-        "python.analysis.typeCheckingMode": "strict"
+        "files.exclude": {
+            "app": true,
+            "tooling": true
+        }
     }
 }

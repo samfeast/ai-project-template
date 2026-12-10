@@ -12,6 +12,16 @@ dependencies = []
 [project.scripts]
 app = "app:main"
 
+# Only tools that *run* app code belong here
+# Tools that *read* or *write* app code (e.g. ruff) live in tooling
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["src"]
+
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"

@@ -7,12 +7,24 @@ authors = [
     { name = "Sam Feast", email = "97102331+samfeast@users.noreply.github.com" }
 ]
 requires-python = ">=3.14"
+# Only tools that *read* or *write* app code belong here
+# Tools that *run* app code live in tooling
 dependencies = [
     "jinja2>=3.1.6",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
 ]
 
 [project.scripts]
 tooling = "tooling.cli.main:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
