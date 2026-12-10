@@ -6,7 +6,6 @@
 # NOTE: anything that RUNS app code lives in app's venv (app/.venv);
 # anything that only READS/WRITES app code lives in tooling's venv (tooling/.venv).
 
-
 # Keep going after a failed target so `make check` reports every failure in
 # one run, rather than exiting after the first failure
 MAKEFLAGS += -k
@@ -17,11 +16,14 @@ APP     := uv run --project app
 TY = $(TOOLING) ty check --config-file ty.toml
 
 # On success only print "PASSED <label>", on failure print the captured output
-# with "FAILED <label>"
+# with "FAILED <label>". PASSED/FAILED are coloured only when stdout is a
+# terminal and NO_COLOR is unset, so agents and CI logs get plain text.
 define step
 @out=$$( { $(2); } 2>&1 ); status=$$?; \
-if [ $$status -eq 0 ]; then printf 'PASSED %s\n' '$(1)'; \
-else printf '%s\n' "$$out"; printf 'FAILED %s\n' '$(1)'; exit $$status; fi
+if [ -t 1 ] && [ -z "$${NO_COLOR:-}" ]; then g='\033[32m'; r='\033[31m'; n='\033[0m'; \
+else g=''; r=''; n=''; fi; \
+if [ $$status -eq 0 ]; then printf "$${g}PASSED$${n} %s\n" '$(1)'; \
+else printf '%s\n' "$$out"; printf "$${r}FAILED$${n} %s\n" '$(1)'; exit $$status; fi
 endef
 
 .DEFAULT_GOAL := help
