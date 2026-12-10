@@ -2,14 +2,15 @@ import argparse
 
 from tooling.cli.utils import SubparserRegistry
 from tooling.codegen.create_module import create_module
+from tooling.types.result import is_error
 
 
 def _execute(args: argparse.Namespace) -> int:
-    try:
-        return 0 if create_module(args.name) else 1
-    except ValueError as e:
-        print(f"Error: {e}")
+    res = create_module(args.name)
+    if is_error(res):
+        print(res.error_message)
         return 1
+    return 0
 
 
 def register(subparsers: SubparserRegistry) -> None:

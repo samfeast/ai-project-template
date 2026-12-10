@@ -5,6 +5,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from tooling.codegen.module_structure import get_module_scripts
 from tooling.constants import MODULES_PATH
+from tooling.types.result import Error, Ok, Result, is_error
 from tooling.utils import get_modules
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
@@ -24,7 +25,7 @@ class ScriptGenerator:
         template_name: str,
         output_path: Path,
         variables: dict[str, str],
-    ):
+    ) -> None:
         template = self.env.get_template(template_name)
         generated = template.render(**variables)
 
@@ -34,28 +35,15 @@ class ScriptGenerator:
         print(f"Writing to {output_path.relative_to(MODULES_PATH)}")
 
 
-def _validate_module_name(module_name: str) -> None:
-    if not module_name.isidentifier():
-        raise ValueError(
-            f"Invalid module name {module_name!r}: must be a valid Python identifier "
-            "(letters, digits and underscores, not starting with a digit)"
-        )
-    if keyword.iskeyword(module_name):
-        raise ValueError(f"Invalid module name {module_name!r}: reserved Python keyword")
-
-
-def create_module(module_name: str) -> bool:
-    """Create a module scaffold. Returns True if created, False if it already exists.
-
-    Raises ValueError if the name is not a valid module name.
-    """
-    _validate_module_name(module_name)
-
-    print(f"Creating module: {module_name}...\n")
+def create_module(module_name: str) -> Result[None, Error]:
+    validated = _validate_module_name(module_name)
+    if is_error(validated):
+        return validated
 
     if module_name in get_modules():
-        print(f"Module already exists: {module_name}")
-        return False
+        return Error(error_message=f"Module already exists: {module_name}")
+
+    print(f"Creating module: {module_name}...\n")
 
     module_path = MODULES_PATH / module_name
     script_generator = ScriptGenerator()
@@ -67,4 +55,16 @@ def create_module(module_name: str) -> bool:
             variables=script.variables,
         )
 
-    return True
+    return Ok(None)
+
+
+def _validate_module_name(module_name: str) -> Result[None, Error]:
+    if not module_name.isidentifier():
+        return Error(
+            error_message=f"Invalid module name {module_name!r}: must be a valid Python identifier "
+            "(letters, digits and underscores, not starting with a digit)"
+        )
+    if keyword.iskeyword(module_name):
+        return Error(error_message=f"Invalid module name {module_name!r}: reserved Python keyword")
+
+    return Ok(None)
