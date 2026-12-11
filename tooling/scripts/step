@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#
+# On success prints only "PASSED <label>". On failure prints the command's
+# output, then "FAILED <label>", and exits with the command's status.
+# With VERBOSE=1 (e.g. `make check VERBOSE=1`) the command's output is always
+# shown, as it runs, before PASSED/FAILED.
+# PASSED/FAILED are coloured only when stdout is a terminal and NO_COLOR is
+# unset, so agents and CI logs get plain text.
+set -uo pipefail
+
+label=$1
+command=$2
+
+if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+    green=$'\e[32m' red=$'\e[31m' reset=$'\e[0m'
+else
+    green='' red='' reset=''
+fi
+
+if [[ ${VERBOSE:-0} != 0 ]]; then
+    bash -c "$command"
+    status=$?
+    output=''  # already shown
+else
+    output=$(bash -c "$command" 2>&1)
+    status=$?
+fi
+
+if [[ $status -eq 0 ]]; then
+    echo "${green}PASSED${reset} $label"
+else
+    [[ -n $output ]] && printf '%s\n' "$output"
+    echo "${red}FAILED${reset} $label"
+    exit "$status"
+fi
