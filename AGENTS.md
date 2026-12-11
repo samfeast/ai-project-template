@@ -114,7 +114,8 @@ tooling's.**
   regenerate-in-place: to recreate a project, delete it and create it again.
   `example/` must always be exactly what `create-project --name example`
   generates (plus its `uv.lock`): after changing the project templates,
-  regenerate it with `rm -rf example` and then `create-project`.
+  regenerate it with `rm -rf example` and then `create-project`. The
+  pre-commit hook enforces this.
 - Where dependencies go:
   - runtime dep of project code → `uv add --project <project> <dep>`
   - tool that *runs* project code (pytest) → `uv add --project <project> --dev <dep>`
@@ -203,6 +204,23 @@ directory exists. Neither command ever overwrites an existing file.
 
 `uv run --project X ...` syncs X's env (creating `uv.lock` on first use), so
 `make sync-<project>` is rarely needed explicitly.
+
+## Pre-commit hook and CI
+
+`.githooks/pre-commit` (enabled per clone with `git config core.hooksPath
+.githooks`) runs `make check-<project>` for each project with staged changes
+(every project if `ruff.toml`, `ty.toml`, `Makefile` or `.githooks/` changed),
+then checks that `example/` matches a fresh `create-project` (ignoring
+`uv.lock`; skipped if `example/` has been deleted). CI runs the same script
+with `--all`.
+
+- **Never commit with `--no-verify`.** If the hook fails, fix the cause: for
+  a stale example, regenerate it as described above.
+- The hook only *checks*; it never modifies files. Keep it that way: files a
+  hook rewrites aren't in the commit being made.
+- The project-selection and example-diff logic lives in the hook script, not
+  the Makefile (which stays logic-free and per project) and not in tooling
+  (which must never know where a particular project, like `example/`, is).
 
 ## Open questions
 

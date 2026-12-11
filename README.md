@@ -27,6 +27,12 @@ yet implemented. Until then those rules are documented in `AGENTS.md`.
 - [uv](https://docs.astral.sh/uv/) (installs Python 3.14 for you as needed)
 - `make`
 
+After cloning, enable the repo's git hooks (once per clone):
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Repository layout
 
 ```
@@ -43,6 +49,7 @@ yet implemented. Until then those rules are documented in `AGENTS.md`.
 │               ├── internal/     # private implementation (add it when needed)
 │               └── tests/        # the module's unit tests
 ├── <your project>/           # any number of your own projects, same layout
+├── .githooks/pre-commit      # runs the checks before each commit (and in CI)
 ├── Makefile                  # checks and fixed actions, per project
 ├── ruff.toml, ty.toml        # lint and type-check config shared by every project
 └── AGENTS.md                 # context for agents developing this template
@@ -108,6 +115,23 @@ make check-example        # the same for the example project
 make format-tooling       # ruff autofix + format
 uv run --project tooling tooling --project-root <project> --help
 ```
+
+### The pre-commit hook
+
+`.githooks/pre-commit` (enabled with `git config core.hooksPath .githooks`)
+runs before every commit:
+
+- `make check-<project>` for every project the commit touches (`tooling`
+  included). Changing `ruff.toml`, `ty.toml`, the `Makefile` or the hook
+  itself checks every project.
+- a check that `example/` is exactly what `create-project` generates (apart
+  from `uv.lock`). It fails if you've changed the project templates without
+  regenerating the example, or edited the example by hand. It's skipped if
+  you've deleted `example/`.
+
+CI (`.github/workflows/check.yml`) runs the same script with `--all`, on
+every project. The make checks see the working tree, so unstaged changes are
+checked too; the example check compares against what's staged.
 
 ### Extending
 
