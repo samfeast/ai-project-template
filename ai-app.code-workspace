@@ -1,18 +1,12 @@
 {
     "folders": [
         {
-            "path": "tooling"
-        },
-        {
             "path": "."
         }
     ],
     "settings": {
         "ruff.path": [
-            "${workspaceFolder:tooling}/.venv/bin/ruff"
-        ],
-        "files.exclude": {
-            "tooling": true
-        }
+            "${workspaceFolder}/.venv/bin/ruff"
+        ]
     }
 }

@@ -46,7 +46,7 @@ git ls-remote --tags https://github.com/samfeast/ai-project-template
 ### Creating your project
 
 ```bash
-uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z#subdirectory=tooling' \
+uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z' \
     ai-project-template --project-root my_proj create-project
 cd my_proj
 git init
@@ -92,7 +92,7 @@ From inside the project, using the release your Makefile pins (its
 `TOOLING` line; running `make` on its own prints the exact command):
 
 ```bash
-uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z#subdirectory=tooling' \
+uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z' \
     ai-project-template create-module --name billing
 ```
 
@@ -163,9 +163,12 @@ uv build --wheel                    # build a wheel (dist/my_proj-<version>-py3-
 
 ```
 .
-├── tooling/                  # the ai-project-template package: CLI, templates, config
-│   ├── Makefile              # checks for tooling itself: make -C tooling check
-│   └── ruff.toml, ty.toml    # lint and type-check config for tooling itself
+├── pyproject.toml, uv.lock   # the ai-project-template package
+├── src/tooling/              # its code: the CLI, codegen and project templates
+├── tests/                    # its tests
+├── Makefile                  # checks for the package itself: make check
+├── scripts/step              # runs one check, printing PASSED/FAILED
+├── ruff.toml, ty.toml        # lint and type-check config for the package itself
 ├── .githooks/pre-commit      # this repo's checks, before each commit (and in CI)
 ├── .github/workflows/        # CI for this repo: checks, and a check of each release
 └── AGENTS.md                 # context for agents developing this template
@@ -179,8 +182,9 @@ git config core.hooksPath .githooks
 
 ### How the repo is organised
 
-**Independent uv projects, no workspace.** `tooling/` and every generated
-project each have their own `pyproject.toml`, `uv.lock`, `.venv` and
+**Tooling and projects never share an environment.** The repo is the
+`ai-project-template` package (called *tooling* throughout); every generated
+project has its own `pyproject.toml`, `uv.lock`, `.venv` and
 `.python-version`, and neither depends on the other. The rule that decides where something goes:
 
 > Anything that **runs** a project's code lives in that project's environment;
@@ -199,8 +203,8 @@ import package is still `tooling`.
 | Adding... | Command |
 |---|---|
 | a tool that runs project code (e.g. pytest plugins), for every project | add it to `templates/project/pyproject.toml.j2` |
-| a tool that reads/writes project code (linters, codegen) | `uv add --project tooling <dep>` (pin exactly, see below) |
-| a dev dependency for testing tooling itself | `uv add --project tooling --dev <dep>` |
+| a tool that reads/writes project code (linters, codegen) | `uv add <dep>` (pin exactly, see below) |
+| a dev dependency for testing tooling itself | `uv add --dev <dep>` |
 
 ### Makefile vs tooling CLI
 
@@ -223,49 +227,52 @@ real one.
 
 ### Key commands
 
+From the repo root:
+
 ```bash
-make -C tooling check     # lint, typecheck and test the tooling
-make -C tooling format    # ruff autofix + format
-uv run --project tooling ai-project-template --project-root <project> --help
+make check                # lint, typecheck and test the tooling
+make check VERBOSE=1      # the same, showing each check's full output
+make format               # ruff autofix + format
+uv run ai-project-template --project-root <project> --help
 ```
 
 To try a generated project by hand, create one in a scratch directory with
 the command above. Its Makefile pins a released version, which won't exist
 yet while you're working on the next one, so run its targets with
-`TOOLING='uv run --project <path to tooling>'` to use your working copy of
+`TOOLING='uv run --project <path to this repo>'` to use your working copy of
 tooling instead.
 
 ### The pre-commit hook
 
-`.githooks/pre-commit` runs `make -C tooling check` before every commit.
+`.githooks/pre-commit` runs `make check` before every commit.
 CI (`.github/workflows/check.yml`) runs the same script. The checks see the
 working tree, so unstaged changes are checked too.
 
 ### Extending
 
-- **A new CLI command:** add `tooling/src/tooling/cli/<name>_command.py` with a
+- **A new CLI command:** add `src/tooling/cli/<name>_command.py` with a
   `register(subparsers)` function (see `create_module_command.py`), and register
   it in `cli/main.py`. Commands receive the `--project-root` path; ones that
   work on an existing project validate it with `resolve_project_layout`. They
   return a `Result`, and returned `Error`s are reported by the CLI without a
   traceback.
 - **A new check:** add a target using the `step` macro to
-  `tooling/src/tooling/codegen/templates/project/Makefile.j2`, and add it to
-  `check` (or `lint`). `tooling/Makefile` is separate and kept minimal; add
-  the check there too only if tooling's own code needs it.
+  `src/tooling/codegen/templates/project/Makefile.j2`, and add it to
+  `check` (or `lint`). The repo's own `Makefile` is separate and kept
+  minimal; add the check there too only if tooling's own code needs it.
 - **A new file in generated modules or projects:** add a Jinja template under
-  `tooling/src/tooling/codegen/templates/module/` or `.../project/`, and a
+  `src/tooling/codegen/templates/module/` or `.../project/`, and a
   `TemplateFile` entry in `codegen/module_structure.py` or
   `codegen/project_structure.py`. Module templates receive `PACKAGE_NAME` and
   `MODULE_NAME`, project templates `PACKAGE_NAME` and `TOOLING_SOURCE`, plus
   any variables set on the `TemplateFile`.
 - **Locating anything in a project:** go through `ProjectLayout`
-  (`tooling/src/tooling/project_layout.py`), the single place that knows a
+  (`src/tooling/project_layout.py`), the single place that knows a
   project's layout. Never hardcode a package name in tooling code or
   templates; tooling's test fixtures run under both `example` and `my_proj` to
   catch it.
 - **Dependencies of tooling that projects run (ruff, ty, ...) are pinned
-  exactly** (`==`) in `tooling/pyproject.toml`. A released package is
+  exactly** (`==`) in `pyproject.toml`. A released package is
   installed without tooling's `uv.lock`, so a range would let two projects
   on the same release get different versions.
 
@@ -276,8 +283,8 @@ read it before changing anything structural.
 
 A release is a git tag `v<version>` on this repo; there's no package index.
 
-1. Set the new `version` in `tooling/pyproject.toml`.
-2. Run `uv lock --project tooling` (the lock records the version) and commit.
+1. Set the new `version` in `pyproject.toml`.
+2. Run `uv lock` (the lock records the version) and commit.
 3. Tag and push:
    ```bash
    git tag v0.2.0
