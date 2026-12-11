@@ -166,7 +166,6 @@ uv build --wheel                    # build a wheel (dist/my_proj-<version>-py3-
 ├── tooling/                  # the ai-project-template package: CLI, templates, config
 │   ├── Makefile              # checks for tooling itself: make -C tooling check
 │   └── ruff.toml, ty.toml    # lint and type-check config for tooling itself
-├── example/                  # an example project, exactly as `create-project` generates it
 ├── .githooks/pre-commit      # this repo's checks, before each commit (and in CI)
 ├── .github/workflows/        # CI for this repo: checks, and a check of each release
 └── AGENTS.md                 # context for agents developing this template
@@ -180,9 +179,9 @@ git config core.hooksPath .githooks
 
 ### How the repo is organised
 
-**Independent uv projects, no workspace.** `tooling/` and `example/` each
-have their own `pyproject.toml`, `uv.lock`, `.venv` and `.python-version`, and
-neither depends on the other. The rule that decides where something goes:
+**Independent uv projects, no workspace.** `tooling/` and every generated
+project each have their own `pyproject.toml`, `uv.lock`, `.venv` and
+`.python-version`, and neither depends on the other. The rule that decides where something goes:
 
 > Anything that **runs** a project's code lives in that project's environment;
 > anything that only **reads or writes** project code lives in tooling's.
@@ -227,28 +226,20 @@ real one.
 ```bash
 make -C tooling check     # lint, typecheck and test the tooling
 make -C tooling format    # ruff autofix + format
-make -C example check TOOLING='uv run --project ../tooling'   # check the example with your local tooling
 uv run --project tooling ai-project-template --project-root <project> --help
 ```
 
-`example/`'s Makefile pins a released version, like any generated project,
-which won't exist yet while you're working on the next one; the `TOOLING`
-override runs your working copy of tooling instead.
+To try a generated project by hand, create one in a scratch directory with
+the command above. Its Makefile pins a released version, which won't exist
+yet while you're working on the next one, so run its targets with
+`TOOLING='uv run --project <path to tooling>'` to use your working copy of
+tooling instead.
 
 ### The pre-commit hook
 
-`.githooks/pre-commit` runs before every commit:
-
-- `make -C <project> check` for every project the commit touches (`tooling`
-  and `example`), with `example/` checked against the local tooling. Changing
-  `tooling/` or the hook itself checks both.
-- a check that `example/` is exactly what `create-project` generates (apart
-  from `uv.lock`). It fails if you've changed the project templates without
-  regenerating the example, or edited the example by hand.
-
-CI (`.github/workflows/check.yml`) runs the same script with `--all`. The
-make checks see the working tree, so unstaged changes are checked too; the
-example check compares against what's staged.
+`.githooks/pre-commit` runs `make -C tooling check` before every commit.
+CI (`.github/workflows/check.yml`) runs the same script. The checks see the
+working tree, so unstaged changes are checked too.
 
 ### Extending
 
@@ -268,13 +259,6 @@ example check compares against what's staged.
   `codegen/project_structure.py`. Module templates receive `PACKAGE_NAME` and
   `MODULE_NAME`, project templates `PACKAGE_NAME` and `TOOLING_SOURCE`, plus
   any variables set on the `TemplateFile`.
-- **After changing the project templates,** regenerate the example so it
-  stays exactly what `create-project` produces:
-  ```bash
-  rm -rf example
-  uv run --project tooling ai-project-template --project-root example create-project
-  make -C example check TOOLING='uv run --project ../tooling'
-  ```
 - **Locating anything in a project:** go through `ProjectLayout`
   (`tooling/src/tooling/project_layout.py`), the single place that knows a
   project's layout. Never hardcode a package name in tooling code or
@@ -293,7 +277,7 @@ read it before changing anything structural.
 A release is a git tag `v<version>` on this repo; there's no package index.
 
 1. Set the new `version` in `tooling/pyproject.toml`.
-2. Regenerate `example/` (its Makefile pins the new version) and commit.
+2. Run `uv lock --project tooling` (the lock records the version) and commit.
 3. Tag and push:
    ```bash
    git tag v0.2.0
@@ -304,8 +288,8 @@ Pushing the tag runs `.github/workflows/release-check.yml`, which tests the
 release as a user gets it: it installs the tag from GitHub with `uvx`,
 creates a project and a module, checks that the generated Makefile pins the
 tag (catching a forgotten version bump), and runs the project's `make check`
-unmodified. Everything else in this repo checks `example/` against the local
-tooling, so this is the only check of the real `TOOLING` line. To re-check an
+unmodified. This is the only check of a generated project's `make check`,
+and of the real `TOOLING` line. To re-check an
 existing release, run the workflow manually and choose the tag under "Use
 workflow from".
 

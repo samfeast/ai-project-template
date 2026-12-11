@@ -74,8 +74,8 @@ discussion; if one seems wrong, raise it rather than working around it.
 ### Repo structure: independent uv projects (no workspace)
 
 The repo holds **tooling** (`tooling/`, released as the
-`ai-project-template` package) and **`example/`**, a generated project kept
-as the reference output. Users don't clone this repo: they run a release of
+`ai-project-template` package). There is no committed example project:
+projects are generated on demand. Users don't clone this repo: they run a release of
 tooling with `uvx` to create projects in repositories of their own.
 Projects are what get built and shipped; tooling is bespoke tooling that
 operates on them. Tooling and a project never share an environment. A uv
@@ -142,11 +142,6 @@ tooling's.**
   renders a new project from the templates in
   `tooling/src/tooling/codegen/templates/project/`. There is no rename or
   regenerate-in-place: to recreate a project, delete it and create it again.
-  `example/` must always be exactly what `create-project --name example`
-  generates (plus its `uv.lock`): after changing the project templates or
-  tooling's version (which the generated Makefile pins), regenerate it with
-  `rm -rf example` and then `create-project`. The
-  pre-commit hook enforces this.
 - Where dependencies go:
   - runtime dep of project code → `uv add --project <project> <dep>`
   - tool that *runs* project code (pytest) → `uv add --project <project> --dev <dep>`
@@ -158,8 +153,8 @@ tooling's.**
   - dev dep for testing tooling itself → `uv add --project tooling --dev <dep>`
 - **Lint and type-check config is per project.** Each project's `ruff.toml`
   and `ty.toml` are generated from `templates/project/ruff.toml.j2` and
-  `ty.toml.j2`; change those templates (and regenerate `example/`) to change
-  them for every new project. `tooling/ruff.toml` and `tooling/ty.toml` are
+  `ty.toml.j2`; change those templates to change them for every new
+  project. `tooling/ruff.toml` and `tooling/ty.toml` are
   hand-written config for tooling's own code and may differ from the
   templates.
 - Make runs from the project directory, so ruff and ty find that project's
@@ -175,7 +170,7 @@ The two are split by kind of task, so they never wrap each other:
 
 - **`Makefile`: checks and other fixed actions, one per project.** Every
   project and `tooling/` has its own, covering only its own directory; run
-  it with `make -C <dir> <target>` (e.g. `make -C example check`). One-shot,
+  it with `make -C <dir> <target>` (e.g. `make -C tooling check`). One-shot,
   argument-free pipelines: run, get a result. Each holds **no logic and
   takes no arguments**; each target is a single tool invocation in the right
   env.
@@ -211,13 +206,12 @@ for the underlying commands):
 ```bash
 make -C tooling check         # lint + typecheck + test tooling, all failures reported (run before finishing work)
 make -C tooling format        # ruff autofix + format
-make -C example check TOOLING='uv run --project ../tooling'   # check example/ with the local tooling
 ```
 
-`example/`'s Makefile, like any generated project's, pins a released
-version of tooling, which doesn't exist yet for the version being developed.
-In this repo, always run its targets with the `TOOLING` override above (the
-hook does), so it's checked against the working copy.
+To try a generated project by hand, create it outside the repo (or in a
+scratch directory). Its Makefile pins a released version of tooling, which
+doesn't exist yet for the version being developed, so run its targets with
+`TOOLING='uv run --project <path to tooling>'` to use the working copy.
 
 Working with the source (tooling CLI):
 
@@ -242,8 +236,8 @@ directory exists. Neither command ever overwrites an existing file.
 A release is a git tag `v<version>` on this repo; there is no package index.
 Generated projects install it with `uvx --from
 'git+<repo>@v<version>#subdirectory=tooling'`. To release: set `version` in
-`tooling/pyproject.toml`, regenerate `example/`, commit, then tag and push
-the tag. Released tags are permanent: never move or delete one, since
+`tooling/pyproject.toml`, run `uv lock --project tooling`, commit, then tag
+and push the tag. Released tags are permanent: never move or delete one, since
 projects pin them; release a new version instead. Don't tag or push without
 the user's explicit go-ahead.
 
@@ -257,25 +251,15 @@ It's for this repo only; it is not generated into projects.
 ## Pre-commit hook and CI
 
 The repo-level `.githooks/pre-commit` (enabled per clone with `git config
-core.hooksPath .githooks`) runs `make -C <project> check` for each project
-with staged changes (every project if `tooling/` or `.githooks/` changed,
-since every project runs tooling's ruff and ty), passing projects other than
-tooling `TOOLING='uv run --project ../tooling'`, then checks that `example/`
-matches a fresh `create-project` (ignoring `uv.lock`; skipped if `example/`
-has been deleted). CI (`.github/workflows/check.yml`) runs the same script
-with `--all`.
+core.hooksPath .githooks`) runs `make -C tooling check`. CI
+(`.github/workflows/check.yml`) runs the same script.
 
-This is separate from the `.githooks/pre-commit` generated into each project
-(including `example/`), which just runs `make check` and is for the
-project's own repository once it has one.
+This is separate from the `.githooks/pre-commit` generated into each project,
+which just runs `make check` and is for the project's own repository.
 
-- **Never commit with `--no-verify`.** If the hook fails, fix the cause: for
-  a stale example, regenerate it as described above.
+- **Never commit with `--no-verify`.** If the hook fails, fix the cause.
 - The hook only *checks*; it never modifies files. Keep it that way: files a
   hook rewrites aren't in the commit being made.
-- The project-selection and example-diff logic lives in the hook script, not
-  the Makefile (which stays logic-free and per project) and not in tooling
-  (which must never know where a particular project, like `example/`, is).
 
 ## Open questions
 

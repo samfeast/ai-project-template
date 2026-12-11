@@ -11,5 +11,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      # The same checks as the pre-commit hook, on every project
-      - run: .githooks/pre-commit --all
+      # The same checks as the pre-commit hook
+      - run: .githooks/pre-commit
