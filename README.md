@@ -38,7 +38,7 @@ isolated environment of its own.
 ### Creating your project
 
 ```bash
-uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.1#subdirectory=tooling' \
+uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.2#subdirectory=tooling' \
     ai-project-template --project-root my_proj create-project
 cd my_proj
 git init
@@ -83,7 +83,7 @@ and run `make check`: the same checks as the pre-commit hook.
 From inside the project:
 
 ```bash
-uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.1#subdirectory=tooling' \
+uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.2#subdirectory=tooling' \
     ai-project-template create-module --name billing
 ```
 
