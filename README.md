@@ -35,10 +35,18 @@ You don't clone this repository: the CLI is released as git tags of it, and
 [`uvx`](https://docs.astral.sh/uv/guides/tools/) runs a release in an
 isolated environment of its own.
 
+In the commands below, replace `vX.Y.Z` with a release. To list the
+releases, see the repository's
+[tags](https://github.com/samfeast/ai-project-template/tags) or run:
+
+```bash
+git ls-remote --tags https://github.com/samfeast/ai-project-template
+```
+
 ### Creating your project
 
 ```bash
-uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.2#subdirectory=tooling' \
+uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z#subdirectory=tooling' \
     ai-project-template --project-root my_proj create-project
 cd my_proj
 git init
@@ -80,10 +88,11 @@ and run `make check`: the same checks as the pre-commit hook.
 
 ### Creating a module
 
-From inside the project:
+From inside the project, using the release your Makefile pins (its
+`TOOLING` line; running `make` on its own prints the exact command):
 
 ```bash
-uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.2#subdirectory=tooling' \
+uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z#subdirectory=tooling' \
     ai-project-template create-module --name billing
 ```
 
