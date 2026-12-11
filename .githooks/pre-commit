@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Repo-level checks, run before every commit (and by CI).
-#
-# Install once per clone:  git config core.hooksPath .githooks
-#
-# Runs `make check` against the working tree, so unstaged changes are
-# checked too.
+
+# Install: git config core.hooksPath .githooks
+
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
