@@ -1,9 +1,9 @@
-# Shared ruff config for the whole repo (every project + tooling)
+# ruff config for this project (lint + format)
 
 line-length = 100
 target-version = "py314"
 
-src = ["*/src"]
+src = ["src"]
 
 [lint]
 select = [
@@ -12,7 +12,7 @@ select = [
     "I",    # isort (import sorting)
     "UP",   # pyupgrade
     "B",    # flake8-bugbear
-    "SLF",  # private member access (e.g. Ok._value: use unwrap_ok)
+    "SLF",  # private member access
 ]
 
 [format]

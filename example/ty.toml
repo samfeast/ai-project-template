@@ -1,0 +1,7 @@
+# ty config for this project (type checking)
+
+[environment]
+python-version = "3.14"
+
+[rules]
+all = "error"

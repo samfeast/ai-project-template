@@ -1,3 +1,4 @@
+import os
 import tomllib
 from pathlib import Path
 
@@ -25,6 +26,11 @@ def test_generates_project(tmp_path: Path, package_name: str) -> None:
         "pyproject.toml",
         "README.md",
         ".python-version",
+        ".gitignore",
+        "Makefile",
+        "ruff.toml",
+        "ty.toml",
+        ".githooks/pre-commit",
         f"src/{package_name}/__init__.py",
         f"src/{package_name}/main.py",
         f"src/{package_name}/modules/__init__.py",
@@ -45,6 +51,15 @@ def test_pyproject_names_package_and_console_script(tmp_path: Path, package_name
     assert pyproject["project"]["name"] == package_name
     assert pyproject["project"]["scripts"] == {"app": f"{package_name}.main:main"}
     assert "authors" not in pyproject["project"]
+
+
+def test_git_hook_is_executable(tmp_path: Path, package_name: str) -> None:
+    root = tmp_path / "project_dir"
+
+    assert is_ok(create_project(root, package_name))
+
+    assert os.access(root / ".githooks" / "pre-commit", os.X_OK)
+    assert not os.access(root / "pyproject.toml", os.X_OK)
 
 
 def test_all_templates_receive_package_name(

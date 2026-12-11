@@ -68,8 +68,8 @@ discussion; if one seems wrong, raise it rather than working around it.
   `internal/` directories.
 - `<project>/src/<package>/__init__.py` anchors the package (needed by
   `uv_build`) and is empty. Every project's console script is called `app`
-  and points at `<package>.main:main`, so `uv run app` (and
-  `make run-<project>`) runs any project.
+  and points at `<package>.main:main`, so `uv run app` (and `make run`)
+  runs any project.
 
 ### Repo structure: independent uv projects (no workspace)
 
@@ -87,7 +87,20 @@ environment; anything that only READS or WRITES project code lives in
 tooling's.**
 
 - Every project and `tooling/` has its own `pyproject.toml`, `uv.lock`,
-  `.venv`, and `.python-version`. There is no root `pyproject.toml`.
+  `.venv`, `.python-version`, `Makefile`, `ruff.toml` and `ty.toml`. Nothing
+  project-related lives at the repo root: no `pyproject.toml`, `Makefile` or
+  shared config.
+- **Projects are self-contained**, as a step towards shipping tooling as a
+  versioned release (see Open questions): everything a project needs to be
+  developed and checked is generated into it. A generated project includes
+  its `Makefile`, `ruff.toml`, `ty.toml`, `.gitignore` and
+  `.githooks/pre-commit` (which runs `make check`), so it can become its own
+  git repository.
+- **The one place a project assumes where tooling is:** the `TOOLING`
+  variable in its generated `Makefile` (`uv run --project ../tooling`), so
+  for now a project must sit next to `tooling/`. This is temporary: it will
+  become a pinned release of tooling. Don't add other references to
+  tooling's location.
 - **Nothing depends on anything else.** Tooling treats projects as files on
   disk (paths, parsing); it must never import or install a project's
   package, because that would drag the project's runtime deps into tooling's
@@ -125,15 +138,16 @@ tooling's.**
     `uv add --project tooling <dep>` (runtime deps of tooling, since the
     tooling CLI drives them)
   - dev dep for testing tooling itself → `uv add --project tooling --dev <dep>`
-- **Shared config lives at the repo root**: `ruff.toml` and `ty.toml`. Ruff
-  finds `ruff.toml` by walking up from each file; its `src = ["*/src"]`
-  covers every project. ty is always given `--config-file ty.toml`
-  explicitly. Never add `[tool.ruff]` or `[tool.ty]` to a project's
-  `pyproject.toml` (it would shadow the root config).
-- ty checks each project in a **separate run** with `--project <dir>
-  --python <dir>/.venv`. The project dir must be the root (not the repo root)
-  or ty resolves sibling projects' directories as namespace packages and the
-  isolation is lost.
+- **Lint and type-check config is per project.** Each project's `ruff.toml`
+  and `ty.toml` are generated from `templates/project/ruff.toml.j2` and
+  `ty.toml.j2`; change those templates (and regenerate `example/`) to change
+  them for every new project. `tooling/ruff.toml` and `tooling/ty.toml` are
+  hand-written config for tooling's own code and may differ from the
+  templates.
+- Make runs from the project directory, so ruff and ty find that project's
+  config themselves (ruff by walking up from each file, ty by discovering the
+  project root from the working directory). ty is given `--python .venv` so
+  it checks against the project's venv, not tooling's, in which it runs.
 - `.python-version` must be per project: `uv ... --project X` reads it from
   X's directory, not the repo root.
 
@@ -141,21 +155,21 @@ tooling's.**
 
 The two are split by kind of task, so they never wrap each other:
 
-- **`Makefile`: checks and other fixed actions, one project at a time.**
-  One-shot, argument-free pipelines: run, get a result. The project is part
-  of the target name (`make check-example`; `tooling` works too:
-  `make check-tooling`). It holds **no logic and takes no arguments**; each
-  target is a single tool invocation in the right env.
-  - There is deliberately no target that runs across every project: you
-    work on one project (or on tooling) at a time.
+- **`Makefile`: checks and other fixed actions, one per project.** Every
+  project and `tooling/` has its own, covering only its own directory; run
+  it with `make -C <dir> <target>` (e.g. `make -C example check`). One-shot,
+  argument-free pipelines: run, get a result. Each holds **no logic and
+  takes no arguments**; each target is a single tool invocation in the right
+  env.
+  - Projects' Makefiles are generated from `templates/project/Makefile.j2`;
+    `tooling/Makefile` is hand-written but follows the same shape. Keep the
+    two in step when changing a target that both have.
   - Each check is its own target and `MAKEFLAGS += -k` is set, so
-    `make check-<project>` runs every check and reports all failures in one
-    run (exiting non-zero if any failed). Never put two checks in one
-    recipe: make stops a recipe at its first failing line.
-  - Targets are pattern rules (`check-%`). **No target prefix may be a
-    prefix of another** (e.g. no `lint-%` alongside `lint-ruff-%`): GNU make
-    3.81, which macOS ships, picks the first matching pattern rule rather
-    than the most specific one.
+    `make check` runs every check and reports all failures in one run
+    (exiting non-zero if any failed). Never put two checks in one recipe:
+    make stops a recipe at its first failing line.
+  - There is deliberately no Makefile that runs across every project; the
+    repo-level hook (below) does that.
 - **Tooling CLI: working with the project source.** Codegen today; later
   dependency-graph building/analysis, etc. Anything with subcommands,
   arguments or options goes here (argparse, testable Python).
@@ -163,7 +177,7 @@ The two are split by kind of task, so they never wrap each other:
     NAME=...`); that's a second CLI that drifts.
   - A *check* that needs code (e.g. the future architecture linter) is
     implemented as a tooling CLI command and called from Make as one more
-    check target (`--project-root $*`), exactly like ruff or ty. That's
+    check target (`--project-root .`), exactly like ruff or ty. That's
     orchestration, not duplication.
   - Commands receive the raw `--project-root`; those that operate on an
     existing project validate it with `resolve_project_layout` themselves
@@ -171,20 +185,20 @@ The two are split by kind of task, so they never wrap each other:
 
 ## Commands
 
-Run everything from the repo root. Never cd into a project.
+Run everything from the repo root, using `make -C <dir>` rather than `cd`.
 
-Checks and fixed actions, per project (`make help` lists them; read the
-`Makefile` for the underlying commands):
+Checks and fixed actions, per project (`make -C <dir>` lists them; read the
+project's `Makefile` for the underlying commands):
 
 ```bash
-make check-<project>      # lint + typecheck + test, all failures reported (run before finishing work)
-make check-tooling        # the same, for tooling itself
-make lint-<project>       # ruff check + format check
-make typecheck-<project>  # ty against the project's own venv
-make test-<project>       # pytest in the project's env
-make format-<project>     # ruff autofix + format
-make sync-<project>       # sync the project's venv (rarely needed: uv run syncs)
-make run-<project>        # run the project's `app` console script
+make -C <project> check       # lint + typecheck + test, all failures reported (run before finishing work)
+make -C tooling check         # the same, for tooling itself
+make -C <project> lint        # ruff check + format check
+make -C <project> typecheck   # ty against the project's own venv
+make -C <project> test        # pytest in the project's env
+make -C <project> format      # ruff autofix + format
+make -C <project> sync        # sync the project's venv (rarely needed: uv run syncs)
+make -C <project> run         # run the project's `app` console script
 ```
 
 Working with the source (tooling CLI):
@@ -203,16 +217,20 @@ defaults the package name to the project directory's name and refuses if the
 directory exists. Neither command ever overwrites an existing file.
 
 `uv run --project X ...` syncs X's env (creating `uv.lock` on first use), so
-`make sync-<project>` is rarely needed explicitly.
+`make -C <project> sync` is rarely needed explicitly.
 
 ## Pre-commit hook and CI
 
-`.githooks/pre-commit` (enabled per clone with `git config core.hooksPath
-.githooks`) runs `make check-<project>` for each project with staged changes
-(every project if `ruff.toml`, `ty.toml`, `Makefile` or `.githooks/` changed),
-then checks that `example/` matches a fresh `create-project` (ignoring
-`uv.lock`; skipped if `example/` has been deleted). CI runs the same script
-with `--all`.
+The repo-level `.githooks/pre-commit` (enabled per clone with `git config
+core.hooksPath .githooks`) runs `make -C <project> check` for each project
+with staged changes (every project if `tooling/` or `.githooks/` changed,
+since every project runs tooling's ruff and ty), then checks that `example/`
+matches a fresh `create-project` (ignoring `uv.lock`; skipped if `example/`
+has been deleted). CI runs the same script with `--all`.
+
+This is separate from the `.githooks/pre-commit` generated into each project
+(including `example/`), which just runs `make check` and is for the
+project's own repository once it has one.
 
 - **Never commit with `--no-verify`.** If the hook fails, fix the cause: for
   a stale example, regenerate it as described above.
@@ -228,5 +246,12 @@ with `--all`.
   (import-linter, grimp directly, or a bespoke linter).
 - **Name of the built-in types module** (to be generated by `create-project`).
 - **The AGENTS.md shipped inside generated projects** — not yet written.
-- **How projects receive template updates** (e.g. tooling distributed as a
-  versioned package). Creating projects is settled: `create-project`.
+- **Shipping tooling as a release.** Decided direction: publish tooling as a
+  versioned package, run with `uvx`, so each user project lives in its own
+  repo and pins a tooling version; `example/` stays in this repo as the
+  reference output. Done so far: projects are self-contained (own Makefile
+  and config). Still to do: choose a package name, switch the generated
+  Makefile's `TOOLING` from `../tooling` to the pinned release (overridable
+  so this repo checks `example/` against local tooling), generate a CI
+  workflow into projects, publish, and decide how projects pick up changes
+  to generated files (re-render and diff, or copier).

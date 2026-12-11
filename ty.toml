@@ -1,7 +1,0 @@
-# Shared ty config for the whole repo (every project + tooling)
-
-[environment]
-python-version = "3.14"
-
-[rules]
-all = "error"

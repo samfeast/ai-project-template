@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Repo-level checks, run before every commit (and by CI with --all).
 #
-#   1. `make check-<project>` for each project the commit touches, where a
-#      project is any top-level directory holding a pyproject.toml (tooling
-#      included). A change to shared config (ruff.toml, ty.toml, Makefile) or
-#      to this hook checks every project.
+#   1. `make -C <project> check` for each project the commit touches, where a
+#      project is any top-level directory holding a Makefile and a
+#      pyproject.toml (tooling included). A change to tooling/ or to this hook
+#      checks every project, since every project's lint and type checks run
+#      tooling's ruff and ty.
 #   2. example/ is exactly what `create-project` generates (uv.lock aside).
 #
 # Install once per clone:  git config core.hooksPath .githooks
@@ -19,8 +20,8 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
 all_projects() {
-    for f in */pyproject.toml; do
-        [ -f "$f" ] && dirname "$f"
+    for f in */Makefile; do
+        [ -f "$(dirname "$f")/pyproject.toml" ] && dirname "$f"
     done
 }
 
@@ -28,12 +29,12 @@ if [ "${1:-}" = "--all" ]; then
     projects=$(all_projects)
 else
     staged=$(git diff --cached --name-only)
-    if printf '%s\n' "$staged" | grep -qE '^(ruff\.toml|ty\.toml|Makefile|\.githooks/)'; then
+    if printf '%s\n' "$staged" | grep -qE '^(tooling|\.githooks)/'; then
         projects=$(all_projects)
     else
         projects=$(printf '%s\n' "$staged" | grep / | cut -d/ -f1 | sort -u |
             while read -r dir; do
-                [ -f "$dir/pyproject.toml" ] && echo "$dir"
+                [ -f "$dir/Makefile" ] && [ -f "$dir/pyproject.toml" ] && echo "$dir"
             done)
     fi
 fi
@@ -48,12 +49,11 @@ else
     passed=PASSED; failed=FAILED
 fi
 
-# 1. Checks for each affected project, in one make run so -k reports every failure
-if [ -n "$projects" ]; then
-    targets=$(printf 'check-%s ' $projects)
-    # shellcheck disable=SC2086
-    make --no-print-directory $targets || status=1
-fi
+# 1. Each affected project's checks, with its own Makefile. Every project is
+# checked even if an earlier one fails, so all failures are reported.
+for project in $projects; do
+    make --no-print-directory -C "$project" check || status=1
+done
 
 # 2. example/ is up to date with the project templates. Skipped if the
 # example has been deleted (users are free to delete it).
@@ -85,7 +85,7 @@ if git ls-files --error-unmatch example/pyproject.toml >/dev/null 2>&1; then
             echo "$failed example is up to date. Regenerate it with:"
             echo "  rm -rf example"
             echo "  uv run --project tooling tooling --project-root example create-project"
-            echo "  make check-example   # recreates example/uv.lock"
+            echo "  make -C example check   # recreates example/uv.lock"
             status=1
         else
             echo "$passed example is up to date"

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Runs this project's checks before every commit.
+# Enable it once per clone: git config core.hooksPath .githooks
+cd "$(dirname "$0")/.." || exit 1
+exec make check

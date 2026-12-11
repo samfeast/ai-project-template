@@ -15,12 +15,15 @@ class TemplateFile:
     path: Path
     template: str
     variables: dict[str, str] = field(default_factory=dict)
+    # Written with execute permission (e.g. a git hook)
+    executable: bool = False
 
 
 @dataclass(frozen=True)
 class RenderedFile:
     path: Path
     content: str
+    executable: bool = False
 
 
 class TemplateRenderer:
@@ -49,6 +52,7 @@ def render_files(
                 template_name=file.template,
                 variables=shared_variables | file.variables,
             ),
+            executable=file.executable,
         )
         for file in files
     ]
@@ -60,6 +64,8 @@ def write_files(*, files: Iterable[RenderedFile], display_root: Path) -> Result[
             file.path.parent.mkdir(parents=True, exist_ok=True)
             with file.path.open("x") as f:
                 f.write(file.content)
+            if file.executable:
+                file.path.chmod(file.path.stat().st_mode | 0o111)
 
             print(f"Writing to {file.path.relative_to(display_root)}")
     except FileExistsError as e:

@@ -12,8 +12,8 @@ unit tests. The template ships with:
 - a fixed project layout built around modules;
 - a **tooling CLI** that generates code (new projects and modules), so new code
   starts in the right shape;
-- a **Makefile** of argument-free checks (lint, type check, test), run per
-  project, which agents and CI use to verify their work.
+- a **Makefile** in every project of argument-free checks (lint, type check,
+  test), which agents and CI use to verify their work.
 
 Static analysis for the two architectural rules (modules only import each
 other's `api.py`; dependencies flow one way between modules) is planned but not
@@ -40,6 +40,9 @@ git config core.hooksPath .githooks
 ├── tooling/                  # the CLI and everything needed to manage projects
 ├── example/                  # an example project, exactly as `create-project` generates it
 │   ├── pyproject.toml
+│   ├── Makefile              # the project's checks and actions
+│   ├── ruff.toml, ty.toml    # the project's lint and type-check config
+│   ├── .githooks/pre-commit  # runs `make check`, for the project's own repo
 │   └── src/example/          # the project's package
 │       ├── main.py           # entry point of the `app` console script
 │       └── modules/
@@ -49,15 +52,14 @@ git config core.hooksPath .githooks
 │               ├── internal/     # private implementation (add it when needed)
 │               └── tests/        # the module's unit tests
 ├── <your project>/           # any number of your own projects, same layout
-├── .githooks/pre-commit      # runs the checks before each commit (and in CI)
-├── Makefile                  # checks and fixed actions, per project
-├── ruff.toml, ty.toml        # lint and type-check config shared by every project
+├── .githooks/pre-commit      # this repo's checks, before each commit (and in CI)
 └── AGENTS.md                 # context for agents developing this template
 ```
 
-Every Makefile target takes the project from its name: `make check-example`
-checks `example/`, and `make check-tooling` checks the tooling itself. Run
-`make` on its own to list the targets.
+Every project, and `tooling/`, has its own Makefile. Run it from the repo
+root with `make -C`: `make -C example check` checks `example/`, and
+`make -C tooling check` checks the tooling itself. Run `make -C <project>` on
+its own to list the targets.
 
 ---
 
@@ -91,12 +93,11 @@ importing one project from another fails the type check.
 
 The two front doors are split by kind of task, and never wrap each other:
 
-- **Makefile: checks and other fixed actions, one project at a time.**
-  One-shot, argument-free, logic-free targets; each is a single tool
-  invocation in the right environment, with the project given in the target
-  name. `MAKEFLAGS += -k` means `make check-<project>` runs every check and
-  reports all failures in one go. Keep one check per target: make stops a
-  recipe at its first failing line.
+- **Makefile: checks and other fixed actions, one per project.** One-shot,
+  argument-free, logic-free targets; each is a single tool invocation in the
+  right environment. `MAKEFLAGS += -k` means `make check` runs every check
+  and reports all failures in one go. Keep one check per target: make stops
+  a recipe at its first failing line.
 - **Tooling CLI: working with the project source.** Anything with
   subcommands, arguments or options (codegen today; dependency-graph analysis
   later). It's argparse plus ordinary, testable Python.
@@ -110,9 +111,9 @@ real one.
 ### Key commands
 
 ```bash
-make check-tooling        # lint, typecheck and test the tooling
-make check-example        # the same for the example project
-make format-tooling       # ruff autofix + format
+make -C tooling check     # lint, typecheck and test the tooling
+make -C example check     # the same for the example project
+make -C tooling format    # ruff autofix + format
 uv run --project tooling tooling --project-root <project> --help
 ```
 
@@ -121,9 +122,9 @@ uv run --project tooling tooling --project-root <project> --help
 `.githooks/pre-commit` (enabled with `git config core.hooksPath .githooks`)
 runs before every commit:
 
-- `make check-<project>` for every project the commit touches (`tooling`
-  included). Changing `ruff.toml`, `ty.toml`, the `Makefile` or the hook
-  itself checks every project.
+- `make -C <project> check` for every project the commit touches (`tooling`
+  included). Changing `tooling/` or the hook itself checks every project,
+  since every project runs tooling's ruff and ty.
 - a check that `example/` is exactly what `create-project` generates (apart
   from `uv.lock`). It fails if you've changed the project templates without
   regenerating the example, or edited the example by hand. It's skipped if
@@ -141,10 +142,10 @@ checked too; the example check compares against what's staged.
   work on an existing project validate it with `resolve_project_layout`. They
   return a `Result`, and returned `Error`s are reported by the CLI without a
   traceback.
-- **A new check:** add a pattern target (`<name>-%`) using the `step` macro,
-  and add it to `check-%` (or `lint-%`). No target prefix may be a prefix of
-  another: macOS's make 3.81 picks the first matching pattern, not the most
-  specific.
+- **A new check:** add a target using the `step` macro to
+  `tooling/src/tooling/codegen/templates/project/Makefile.j2`, and add it to
+  `check` (or `lint`). If tooling should run it too, add it to
+  `tooling/Makefile` as well.
 - **A new file in generated modules or projects:** add a Jinja template under
   `tooling/src/tooling/codegen/templates/module/` or `.../project/`, and a
   `TemplateFile` entry in `codegen/module_structure.py` or
@@ -156,7 +157,7 @@ checked too; the example check compares against what's staged.
   ```bash
   rm -rf example
   uv run --project tooling tooling --project-root example create-project
-  make check-example
+  make -C example check
   ```
 - **Locating anything in a project:** go through `ProjectLayout`
   (`tooling/src/tooling/project_layout.py`), the single place that knows a
@@ -164,9 +165,9 @@ checked too; the example check compares against what's staged.
   templates; tooling's test fixtures run under both `example` and `my_proj` to
   catch it.
 
-Shared config lives at the repo root (`ruff.toml`, `ty.toml`); never add
-`[tool.ruff]` or `[tool.ty]` to a project's `pyproject.toml`, as that would
-shadow it. `AGENTS.md` records the locked design decisions and the reasoning
+Lint and type-check config is per project, generated from the `ruff.toml.j2`
+and `ty.toml.j2` templates; `tooling/` has its own hand-written copies.
+`AGENTS.md` records the locked design decisions and the reasoning
 behind them; read it before changing anything structural.
 
 ---
@@ -177,13 +178,27 @@ behind them; read it before changing anything structural.
 
 ```bash
 uv run --project tooling tooling --project-root my_proj create-project
-make check-my_proj
+make -C my_proj check
 ```
 
 This generates `my_proj/` with the package `my_proj`; the package name
-defaults to the directory's name (pass `--name` to choose another). The first
-`make` target creates the project's venv and `uv.lock`. `example/` is there
-for reference; delete it whenever you like.
+defaults to the directory's name (pass `--name` to choose another). The
+project gets its own `Makefile`, lint and type-check config, `.gitignore` and
+pre-commit hook. The first `make` target creates the project's venv and
+`uv.lock`. `example/` is there for reference; delete it whenever you like.
+
+Projects must be created at the repo root, next to `tooling/`: a project's
+Makefile runs ruff and ty from `../tooling`. (This will change once tooling is
+released as a package.)
+
+To keep your project in its own git repository, initialise one inside it,
+enable its hook, and hide it from the template's repository:
+
+```bash
+git -C my_proj init
+git -C my_proj config core.hooksPath .githooks   # runs `make check` before each commit
+echo my_proj/ >> .git/info/exclude                # not .gitignore, which is tracked
+```
 
 To start over, or to rename a project, delete the directory and create it
 again (`create-project` refuses to touch a directory that already exists).
@@ -216,23 +231,24 @@ ever overwrites existing files.
 ### Day-to-day commands
 
 ```bash
-make check-my_proj        # run before considering any change finished
-make format-my_proj       # fix formatting and auto-fixable lint errors
-make test-my_proj         # just the tests
-make run-my_proj          # run the project
+make -C my_proj check     # run before considering any change finished
+make -C my_proj format    # fix formatting and auto-fixable lint errors
+make -C my_proj test      # just the tests
+make -C my_proj run       # run the project
 uv add --project my_proj <dep>    # add a runtime dependency
 ```
 
-Agents should use the Makefile targets rather than invoking tools directly:
-they run each tool with the right config in the right environment.
+(Inside the project directory, plain `make check` etc. work too.) Agents
+should use the Makefile targets rather than invoking tools directly: they run
+each tool with the right config in the right environment.
 
 ---
 
 ## 3. Shipping a project
 
-Each project directory is a complete, self-contained uv project. Tooling, the
-Makefile and the root config files are development-time only, so a project can
-be shipped without them: copy (or build from) its directory alone.
+Each project directory is a complete, self-contained uv project. Tooling, and
+the project's Makefile and lint config, are development-time only, so a
+project can be shipped without tooling: build from its directory alone.
 
 ```bash
 cd my_proj

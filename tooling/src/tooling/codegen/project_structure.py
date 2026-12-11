@@ -12,6 +12,13 @@ ROOT_FILES: tuple[TemplateFile, ...] = (
     TemplateFile(path=Path("pyproject.toml"), template="project/pyproject.toml.j2"),
     TemplateFile(path=Path("README.md"), template="project/README.md.j2"),
     TemplateFile(path=Path(".python-version"), template="project/python-version.j2"),
+    TemplateFile(path=Path(".gitignore"), template="project/gitignore.j2"),
+    TemplateFile(path=Path("Makefile"), template="project/Makefile.j2"),
+    TemplateFile(path=Path("ruff.toml"), template="project/ruff.toml.j2"),
+    TemplateFile(path=Path("ty.toml"), template="project/ty.toml.j2"),
+    TemplateFile(
+        path=Path(".githooks/pre-commit"), template="project/pre-commit.j2", executable=True
+    ),
 )
 
 # Relative to ProjectLayout.package_path
