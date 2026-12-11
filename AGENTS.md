@@ -161,9 +161,10 @@ tooling's.**
 - `.python-version` must be per project: `uv ... --project X` reads it from
   X's directory, not the current one.
 
-### Two front doors: Makefile vs tooling CLI
+### Three front doors: Makefile, tooling CLI, `scripts/`
 
-The two are split by kind of task, so they never wrap each other:
+Each serves one kind of task, so none wraps another. Users only ever see
+the first two; `scripts/` is for maintaining this repo.
 
 - **`Makefile`: checks and other fixed actions, one per project.** Every
   project and tooling (at this repo's root) has its own, covering only its
@@ -200,6 +201,15 @@ The two are split by kind of task, so they never wrap each other:
   - Commands receive the raw `--project-root`; those that operate on an
     existing project validate it with `resolve_project_layout` themselves
     (`create-project` runs before there is anything to validate).
+- **`scripts/`: maintaining this repo itself.** Operations on the template
+  repo (today: `scripts/release`), never on a project. Scripts aren't part of
+  the package, so they never ship to users, and no Make target or CLI command
+  duplicates them. A maintenance operation that takes arguments goes here,
+  not in the Makefile (no arguments) or the CLI (ships to every user).
+  - `scripts/step` also lives here but isn't a front door: it's the
+    Makefile's helper for PASSED/FAILED output, never run directly.
+  - Scripts aren't covered by `make check`. Keep them short; if one grows
+    real logic, port it to Python with tests.
 
 ## Commands
 
@@ -237,27 +247,61 @@ directory exists. Neither command ever overwrites an existing file.
 `uv run` syncs the env first (creating `uv.lock` on first use), so a
 project's `make sync` is rarely needed explicitly.
 
+Maintaining this repo (`scripts/`; only with the user's explicit go-ahead,
+see Releases):
+
+```bash
+scripts/release <major|minor|patch|X.Y.Z>   # bump version, commit, tag, push
+```
+
 ## Releases
 
 A release is a git tag `v<version>` on this repo; there is no package index.
 Generated projects install it with `uvx --from
-'git+<repo>@v<version>'`. To release: set `version` in
-`pyproject.toml`, run `uv lock`, commit, then tag
-and push the tag. Released tags are permanent: never move or delete one, since
-projects pin them; release a new version instead. Don't tag or push without
-the user's explicit go-ahead.
+'git+<repo>@v<version>'`, built by `tooling_source()` from `pyproject.toml`'s
+`version`, so **the tag and the version must always match**. v0.0.3 was
+tagged by hand without bumping the version: its projects pin v0.0.2, which
+can't be installed. That's why releases go through a script.
 
-## Pre-commit hook and CI
+**Release only with `scripts/release <major|minor|patch|X.Y.Z>`**, from the
+repo root. It:
 
-The repo-level `.githooks/pre-commit` (enabled per clone with `git config
-core.hooksPath .githooks`) runs `make check`. CI
-(`.github/workflows/check.yml`) runs the same script.
+1. checks, changing nothing if any fail: on `main`; clean working tree;
+   `main` equal to `origin/main` (after a fetch); the new version is `X.Y.Z`
+   and newer than the current one; its tag exists neither locally nor on
+   `origin`; `make check` passes;
+2. sets the version with `uv version` (updates `pyproject.toml` and
+   `uv.lock`), commits both as `release v<version>`, and makes an annotated
+   tag;
+3. asks for confirmation, then pushes `main` and the tag with `git push
+   --atomic` (both or neither). Declining leaves the commit and tag local and
+   prints how to push them or undo them.
+
+Never tag or edit the version by hand. `.githooks/pre-push` is the backstop:
+it refuses to push a `v*` tag unless `pyproject.toml` at the tagged commit
+has that version. The `v` prefix is the convention and marks release tags;
+keep it.
+
+Released tags are permanent: never move or delete one, since projects pin
+them; release a new version instead. Don't run `scripts/release`, tag or
+push without the user's explicit go-ahead.
+
+## Git hooks and CI
+
+The repo's hooks are enabled per clone with `git config core.hooksPath
+.githooks`:
+
+- `.githooks/pre-commit` runs `make check`. CI
+  (`.github/workflows/check.yml`) runs the same script.
+- `.githooks/pre-push` refuses release tags that don't match
+  `pyproject.toml`'s version (see Releases).
 
 This is separate from the `.githooks/pre-commit` generated into each project,
 which just runs `make check` and is for the project's own repository.
 
-- **Never commit with `--no-verify`.** If the hook fails, fix the cause.
-- The hook only *checks*; it never modifies files. Keep it that way: files a
+- **Never commit or push with `--no-verify`.** If a hook fails, fix the
+  cause.
+- Hooks only *check*; they never modify files. Keep it that way: files a
   hook rewrites aren't in the commit being made.
 
 ## Open questions

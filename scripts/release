@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+#
+# Releases tooling: sets the version, commits, tags v<version> and pushes.
+#
+#   scripts/release <major|minor|patch|X.Y.Z>
+#
+# Generated projects pin tooling by the version in pyproject.toml, so the
+# version and the tag must always change together; this is the only way to
+# make a release. Nothing is changed until every check has passed, and the
+# push asks for confirmation first.
+set -euo pipefail
+
+fail() {
+    echo "release: $*" >&2
+    exit 1
+}
+
+[[ $# -eq 1 ]] || fail "usage: scripts/release <major|minor|patch|X.Y.Z>"
+
+cd "$(git rev-parse --show-toplevel)"
+
+# --- preconditions -----------------------------------------------------------
+
+[[ $(git branch --show-current) == main ]] || fail "not on main"
+[[ -z $(git status --porcelain) ]] || fail "the working tree has uncommitted changes"
+git fetch --quiet --tags origin main
+[[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] ||
+    fail "main and origin/main differ: pull or push first"
+
+current=$(uv version --short)
+case $1 in
+    major | minor | patch) new=$(uv version --bump "$1" --dry-run --short) ;;
+    *)
+        [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "not a version: '$1' (expected X.Y.Z)"
+        new=$1
+        ;;
+esac
+tag=v$new
+
+[[ $new != "$current" && $(printf '%s\n%s\n' "$current" "$new" | sort -V | tail -1) == "$new" ]] ||
+    fail "$new is not newer than the current version, $current"
+# Tags are permanent (projects pin them), so an existing one is never reused
+if git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null ||
+    [[ -n $(git ls-remote --tags origin "refs/tags/$tag") ]]; then
+    fail "tag $tag already exists: choose a later version"
+fi
+
+make --no-print-directory check || fail "make check failed"
+
+# --- release -----------------------------------------------------------------
+
+uv version --quiet "$new" # writes pyproject.toml and uv.lock
+git commit --quiet -m "release $tag" pyproject.toml uv.lock
+git tag -a "$tag" -m "$tag"
+
+echo "Committed and tagged $tag ($current => $new)."
+read -r -p "Push main and $tag to origin? Once pushed, $tag is permanent. [y/N] " answer
+if [[ $answer != [yY] ]]; then
+    echo "Not pushed. To push later:  git push --atomic origin main $tag"
+    echo "To abandon instead:         git tag -d $tag && git reset --hard HEAD~1"
+    exit 1
+fi
+
+# --atomic: the commit and the tag are pushed together or not at all
+git push --atomic origin main "$tag"
+echo "Released $tag."
