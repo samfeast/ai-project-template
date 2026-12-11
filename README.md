@@ -251,8 +251,8 @@ working tree, so unstaged changes are checked too.
   traceback.
 - **A new check:** add a target using the `step` macro to
   `tooling/src/tooling/codegen/templates/project/Makefile.j2`, and add it to
-  `check` (or `lint`). If tooling should run it too, add it to
-  `tooling/Makefile` as well.
+  `check` (or `lint`). `tooling/Makefile` is separate and kept minimal; add
+  the check there too only if tooling's own code needs it.
 - **A new file in generated modules or projects:** add a Jinja template under
   `tooling/src/tooling/codegen/templates/module/` or `.../project/`, and a
   `TemplateFile` entry in `codegen/module_structure.py` or

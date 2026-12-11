@@ -174,15 +174,23 @@ The two are split by kind of task, so they never wrap each other:
   argument-free pipelines: run, get a result. Each holds **no logic and
   takes no arguments**; each target is a single tool invocation in the right
   env.
-  - Projects' Makefiles are generated from `templates/project/Makefile.j2`;
-    `tooling/Makefile` is hand-written but follows the same shape. Keep the
-    two in step when changing a target that both have.
+  - The one exception is `VERBOSE=1` in `tooling/Makefile` (e.g.
+    `make check VERBOSE=1`), which shows each check's full output instead
+    of only PASSED/FAILED. It changes what's printed, never what runs; don't
+    add arguments that change behaviour. Check output comes from
+    `tooling/scripts/step`, so the Makefile itself stays logic-free.
+  - Projects' Makefiles are generated from `templates/project/Makefile.j2`.
+    `tooling/Makefile` is hand-written and independent of it: it only serves
+    developing tooling, so it's kept minimal (e.g. no `sync`, `run` or
+    `--python .venv`, since `uv run` syncs tooling's env and ty finds it).
+    Changing one doesn't require changing the other.
   - Each check is its own target and `MAKEFLAGS += -k` is set, so
     `make check` runs every check and reports all failures in one run
     (exiting non-zero if any failed). Never put two checks in one recipe:
-    make stops a recipe at its first failing line.
-  - There is deliberately no Makefile that runs across every project; the
-    repo-level hook (below) does that.
+    make stops a recipe at its first failing line. The one deliberate
+    exception is tooling's `lint`, which runs ruff's lint and format check
+    together (a lint failure skips the format check; `make format` fixes
+    both).
 - **Tooling CLI: working with the project source.** Codegen today; later
   dependency-graph building/analysis, etc. Anything with subcommands,
   arguments or options goes here (argparse, testable Python).
