@@ -60,7 +60,6 @@ my_proj/
 ├── Makefile                  # checks and actions: make check, make run...
 ├── ruff.toml, ty.toml        # lint and type-check config
 ├── .githooks/pre-commit      # runs `make check` before each commit
-├── .github/workflows/check.yml   # runs `make check` in CI
 └── src/my_proj/              # the project's package
     ├── main.py               # entry point of the `app` console script
     └── modules/
@@ -74,6 +73,10 @@ my_proj/
 The Makefile pins the release of the template it was created with (the
 `TOOLING` line), which also fixes the versions of ruff and ty, so every
 machine runs the same checks. To upgrade, change the version in that line.
+
+No CI configuration is generated, since that depends on where you host the
+repository. To add CI, have a pipeline install [uv](https://docs.astral.sh/uv/)
+and run `make check`: the same checks as the pre-commit hook.
 
 ### Creating a module
 
@@ -156,7 +159,7 @@ uv build --wheel                    # build a wheel (dist/my_proj-<version>-py3-
 │   └── ruff.toml, ty.toml    # lint and type-check config for tooling itself
 ├── example/                  # an example project, exactly as `create-project` generates it
 ├── .githooks/pre-commit      # this repo's checks, before each commit (and in CI)
-├── .github/workflows/        # CI for this repo
+├── .github/workflows/        # CI for this repo: checks, and a check of each release
 └── AGENTS.md                 # context for agents developing this template
 ```
 
@@ -288,5 +291,15 @@ A release is a git tag `v<version>` on this repo; there's no package index.
    git push origin v0.2.0
    ```
 
+Pushing the tag runs `.github/workflows/release-check.yml`, which tests the
+release as a user gets it: it installs the tag from GitHub with `uvx`,
+creates a project and a module, checks that the generated Makefile pins the
+tag (catching a forgotten version bump), and runs the project's `make check`
+unmodified. Everything else in this repo checks `example/` against the local
+tooling, so this is the only check of the real `TOOLING` line. To re-check an
+existing release, run the workflow manually and choose the tag under "Use
+workflow from".
+
 Releases can't be changed once projects use them: never move or delete a
-pushed tag; release a new version instead.
+pushed tag; release a new version instead. If release-check fails, fix the
+problem and release a new version.

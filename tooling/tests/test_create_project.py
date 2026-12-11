@@ -1,4 +1,5 @@
 import os
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -32,7 +33,6 @@ def test_generates_project(tmp_path: Path, package_name: str) -> None:
         "ruff.toml",
         "ty.toml",
         ".githooks/pre-commit",
-        ".github/workflows/check.yml",
         f"src/{package_name}/__init__.py",
         f"src/{package_name}/main.py",
         f"src/{package_name}/modules/__init__.py",
@@ -77,10 +77,23 @@ def test_all_templates_receive_package_name(
 
 def test_makefile_pins_this_release_of_tooling(tmp_path: Path, package_name: str) -> None:
     root = tmp_path / "project_dir"
-
     assert is_ok(create_project(root, package_name))
 
-    assert f"TOOLING := uvx --from '{tooling_source()}'\n" in (root / "Makefile").read_text()
+    # Ask make for the value it actually sees, rather than matching the
+    # Makefile's text: make cuts a line at an unescaped #, so the text can be
+    # right while the value is broken. A second makefile adds a target that
+    # prints it (--eval would be simpler, but macOS's make 3.81 lacks it).
+    printer = tmp_path / "print.mk"
+    printer.write_text("print-tooling:\n\t@:$(info $(TOOLING))\n")
+    out = subprocess.run(
+        ["make", "-s", "-f", "Makefile", "-f", str(printer), "print-tooling"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+    assert out == f"uvx --from '{tooling_source()}'\n"
 
 
 def test_modules_can_be_created_in_generated_project(tmp_path: Path, package_name: str) -> None:

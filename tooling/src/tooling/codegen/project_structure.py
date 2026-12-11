@@ -20,7 +20,6 @@ ROOT_FILES: tuple[TemplateFile, ...] = (
     TemplateFile(
         path=Path(".githooks/pre-commit"), template="project/pre-commit.j2", executable=True
     ),
-    TemplateFile(path=Path(".github/workflows/check.yml"), template="project/check.yml.j2"),
 )
 
 # Relative to ProjectLayout.package_path

@@ -15,7 +15,8 @@ MAKEFLAGS += -k
 # this project was created with, which pins the versions of ruff and ty.
 # Change the version (the @v... tag) to upgrade. ruff and ty run as
 # `python -m` because they come from tooling's dependencies, not tooling itself.
-TOOLING := uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.1#subdirectory=tooling'
+# The \# is deliberate: make treats an unescaped # as a comment, even in quotes.
+TOOLING := uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.1\#subdirectory=tooling'
 
 PROJECT := $(notdir $(CURDIR))
 

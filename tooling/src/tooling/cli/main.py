@@ -40,8 +40,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _report_error(error: Error) -> int:
-    details = ", ".join(f"{k}={v!r}" for k, v in error.metadata.items())
     message = error.error_message
+    details = ", ".join(f"{k}={v!r}" for k, v in error.metadata.items())
 
     if details:
         message += f" ({details})"
