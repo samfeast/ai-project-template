@@ -247,13 +247,6 @@ and push the tag. Released tags are permanent: never move or delete one, since
 projects pin them; release a new version instead. Don't tag or push without
 the user's explicit go-ahead.
 
-Pushing a `v*` tag runs `.github/workflows/release-check.yml`, the only check
-of a release as users get it: it installs the tag from GitHub with `uvx`,
-creates a project and a module, checks that the generated Makefile pins that
-tag, and runs the project's `make check` with no `TOOLING` override. It
-reports a broken release but can't prevent one (the tag is already public).
-It's for this repo only; it is not generated into projects.
-
 ## Pre-commit hook and CI
 
 The repo-level `.githooks/pre-commit` (enabled per clone with `git config

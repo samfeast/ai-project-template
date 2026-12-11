@@ -170,7 +170,7 @@ uv build --wheel                    # build a wheel (dist/my_proj-<version>-py3-
 ├── scripts/step              # runs one check, printing PASSED/FAILED
 ├── ruff.toml, ty.toml        # lint and type-check config for the package itself
 ├── .githooks/pre-commit      # this repo's checks, before each commit (and in CI)
-├── .github/workflows/        # CI for this repo: checks, and a check of each release
+├── .github/workflows/        # CI for this repo: the same checks as the hook
 └── AGENTS.md                 # context for agents developing this template
 ```
 
@@ -291,15 +291,5 @@ A release is a git tag `v<version>` on this repo; there's no package index.
    git push origin v0.2.0
    ```
 
-Pushing the tag runs `.github/workflows/release-check.yml`, which tests the
-release as a user gets it: it installs the tag from GitHub with `uvx`,
-creates a project and a module, checks that the generated Makefile pins the
-tag (catching a forgotten version bump), and runs the project's `make check`
-unmodified. This is the only check of a generated project's `make check`,
-and of the real `TOOLING` line. To re-check an
-existing release, run the workflow manually and choose the tag under "Use
-workflow from".
-
 Releases can't be changed once projects use them: never move or delete a
-pushed tag; release a new version instead. If release-check fails, fix the
-problem and release a new version.
+pushed tag; release a new version instead.
