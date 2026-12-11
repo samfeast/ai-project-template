@@ -40,6 +40,14 @@ fi
 
 status=0
 
+# PASSED/FAILED, coloured like the Makefile's: only when stdout is a terminal
+# and NO_COLOR is unset, so CI logs get plain text
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    passed=$'\033[32mPASSED\033[0m'; failed=$'\033[31mFAILED\033[0m'
+else
+    passed=PASSED; failed=FAILED
+fi
+
 # 1. Checks for each affected project, in one make run so -k reports every failure
 if [ -n "$projects" ]; then
     targets=$(printf 'check-%s ' $projects)
@@ -56,7 +64,7 @@ if git ls-files --error-unmatch example/pyproject.toml >/dev/null 2>&1; then
     if ! gen_out=$(uv run --project tooling tooling --project-root "$tmp/example" \
         create-project 2>&1); then
         printf '%s\n' "$gen_out"
-        echo "FAILED example is up to date (create-project failed)"
+        echo "$failed example is up to date (create-project failed)"
         status=1
     else
         diff_out=$(
@@ -74,13 +82,13 @@ if git ls-files --error-unmatch example/pyproject.toml >/dev/null 2>&1; then
         )
         if [ -n "$diff_out" ]; then
             printf '%s\n' "$diff_out"
-            echo "FAILED example is up to date. Regenerate it with:"
+            echo "$failed example is up to date. Regenerate it with:"
             echo "  rm -rf example"
             echo "  uv run --project tooling tooling --project-root example create-project"
             echo "  make check-example   # recreates example/uv.lock"
             status=1
         else
-            echo "PASSED example is up to date"
+            echo "$passed example is up to date"
         fi
     fi
 fi
