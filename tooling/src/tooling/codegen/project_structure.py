@@ -6,6 +6,7 @@ from tooling.codegen.render import TemplateFile
 # relative to, so the layout itself (src/<package>/modules) is only ever
 # defined by ProjectLayout. All are rendered with:
 #   PACKAGE_NAME: the project's import package, e.g. "example"
+#   TOOLING_SOURCE: the uv requirement pinning this release of tooling
 
 # Relative to ProjectLayout.root
 ROOT_FILES: tuple[TemplateFile, ...] = (
@@ -19,6 +20,7 @@ ROOT_FILES: tuple[TemplateFile, ...] = (
     TemplateFile(
         path=Path(".githooks/pre-commit"), template="project/pre-commit.j2", executable=True
     ),
+    TemplateFile(path=Path(".github/workflows/check.yml"), template="project/check.yml.j2"),
 )
 
 # Relative to ProjectLayout.package_path

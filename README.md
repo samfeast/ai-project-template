@@ -7,11 +7,11 @@ explicit and checkable, so that breaking it fails a check.
 
 The central concept is the **module**: a component with a distinct
 responsibility, a public interface (`api.py`), private internals and its own
-unit tests. The template ships with:
+unit tests. The template provides:
 
 - a fixed project layout built around modules;
-- a **tooling CLI** that generates code (new projects and modules), so new code
-  starts in the right shape;
+- a **CLI**, `ai-project-template`, that generates code (new projects and
+  modules), so new code starts in the right shape;
 - a **Makefile** in every project of argument-free checks (lint, type check,
   test), which agents and CI use to verify their work.
 
@@ -27,49 +27,150 @@ yet implemented. Until then those rules are documented in `AGENTS.md`.
 - [uv](https://docs.astral.sh/uv/) (installs Python 3.14 for you as needed)
 - `make`
 
-After cloning, enable the repo's git hooks (once per clone):
+---
+
+## 1. Developing a project with the template
+
+You don't clone this repository: the CLI is released as git tags of it, and
+[`uvx`](https://docs.astral.sh/uv/guides/tools/) runs a release in an
+isolated environment of its own.
+
+### Creating your project
+
+```bash
+uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.1#subdirectory=tooling' \
+    ai-project-template --project-root my_proj create-project
+cd my_proj
+git init
+git config core.hooksPath .githooks   # runs `make check` before each commit
+make check
+```
+
+This generates `my_proj/` with the package `my_proj`; the package name
+defaults to the directory's name (pass `--name` to choose another). The first
+`make` target creates the project's venv and `uv.lock`. To start over, delete
+the directory and create it again (`create-project` refuses to touch a
+directory that already exists).
+
+A generated project is complete on its own:
+
+```
+my_proj/
+├── pyproject.toml, uv.lock, .python-version
+├── Makefile                  # checks and actions: make check, make run...
+├── ruff.toml, ty.toml        # lint and type-check config
+├── .githooks/pre-commit      # runs `make check` before each commit
+├── .github/workflows/check.yml   # runs `make check` in CI
+└── src/my_proj/              # the project's package
+    ├── main.py               # entry point of the `app` console script
+    └── modules/
+        └── <module>/
+            ├── __init__.py   # marker only, never edited
+            ├── api.py        # the module's public interface
+            ├── internal/     # private implementation (add it when needed)
+            └── tests/        # the module's unit tests
+```
+
+The Makefile pins the release of the template it was created with (the
+`TOOLING` line), which also fixes the versions of ruff and ty, so every
+machine runs the same checks. To upgrade, change the version in that line.
+
+### Creating a module
+
+From inside the project:
+
+```bash
+uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.1#subdirectory=tooling' \
+    ai-project-template create-module --name billing
+```
+
+To avoid typing that, install the CLI once with `uv tool install` (same
+`--from` URL); then it's just `ai-project-template create-module --name
+billing`. Keep the installed version the same as the one your Makefile pins.
+
+This scaffolds `src/my_proj/modules/billing/` with its `__init__.py`,
+`api.py` and `tests/`. Package and module names are lowercase snake_case
+(letters, digits, single underscores; not a Python keyword). Neither command
+ever overwrites existing files.
+
+### The module rules
+
+- A module's public interface is **`api.py`**, and nothing else. Other modules
+  import only `from <package>.modules.<other>.api import <name>`.
+- `api.py` defines its public functions directly (they may delegate to
+  `internal/`). It doesn't re-export names imported from elsewhere.
+- Within a module, and in its own `tests/`, everything (internals included) may
+  be imported.
+- `__init__.py` files contain only their generated marker docstring. No
+  imports, no re-exports, no code.
+- Types that cross a module boundary will live in a built-in shared types
+  module (not yet created); types used only inside one module live in its
+  `internal/types.py`.
+
+### Day-to-day commands
+
+```bash
+make check                # run before considering any change finished
+make format               # fix formatting and auto-fixable lint errors
+make test                 # just the tests
+make run                  # run the project
+uv add <dep>              # add a runtime dependency
+```
+
+Run `make` on its own to list every target. Agents should use the Makefile
+targets rather than invoking tools directly: they run each tool with the
+right config in the right environment.
+
+### Shipping a project
+
+The Makefile, lint config and the template's CLI are development-time only;
+the project builds and ships as a plain uv project.
+
+```bash
+uv sync --frozen --no-dev           # install exactly what uv.lock pins, without dev deps (pytest)
+uv run --frozen --no-dev app        # run it
+uv build --wheel                    # build a wheel (dist/my_proj-<version>-py3-none-any.whl)
+```
+
+- `--frozen` installs from `uv.lock` as-is, without re-resolving, so what you
+  ship is what you tested. Commit the project's `uv.lock`.
+- The console script is called `app` in every project. If you publish the
+  package and want a branded command, add another entry to
+  `[project.scripts]`, e.g. `my-proj = "my_proj.main:main"`.
+- Module tests live inside the package, so they're included in the wheel. To
+  leave them out, exclude them in the `[tool.uv.build-backend]` section of the
+  project's `pyproject.toml`.
+- Set the project's `version` and `description` (and add `authors`) in its
+  `pyproject.toml` before releasing.
+
+---
+
+## 2. Contributing to, extending or forking the template
+
+### Repository layout
+
+```
+.
+├── tooling/                  # the ai-project-template package: CLI, templates, config
+│   ├── Makefile              # checks for tooling itself: make -C tooling check
+│   └── ruff.toml, ty.toml    # lint and type-check config for tooling itself
+├── example/                  # an example project, exactly as `create-project` generates it
+├── .githooks/pre-commit      # this repo's checks, before each commit (and in CI)
+├── .github/workflows/        # CI for this repo
+└── AGENTS.md                 # context for agents developing this template
+```
+
+After cloning, enable the repo's git hook (once per clone):
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-## Repository layout
-
-```
-.
-├── tooling/                  # the CLI and everything needed to manage projects
-├── example/                  # an example project, exactly as `create-project` generates it
-│   ├── pyproject.toml
-│   ├── Makefile              # the project's checks and actions
-│   ├── ruff.toml, ty.toml    # the project's lint and type-check config
-│   ├── .githooks/pre-commit  # runs `make check`, for the project's own repo
-│   └── src/example/          # the project's package
-│       ├── main.py           # entry point of the `app` console script
-│       └── modules/
-│           └── <module>/
-│               ├── __init__.py   # marker only, never edited
-│               ├── api.py        # the module's public interface
-│               ├── internal/     # private implementation (add it when needed)
-│               └── tests/        # the module's unit tests
-├── <your project>/           # any number of your own projects, same layout
-├── .githooks/pre-commit      # this repo's checks, before each commit (and in CI)
-└── AGENTS.md                 # context for agents developing this template
-```
-
-Every project, and `tooling/`, has its own Makefile. Run it from the repo
-root with `make -C`: `make -C example check` checks `example/`, and
-`make -C tooling check` checks the tooling itself. Run `make -C <project>` on
-its own to list the targets.
-
----
-
-## 1. Contributing to, extending or forking the template
-
 ### How the repo is organised
 
-**Independent uv projects, no workspace.** `tooling/` and every project each
+**Independent uv projects, no workspace.** `tooling/` and `example/` each
 have their own `pyproject.toml`, `uv.lock`, `.venv` and `.python-version`, and
-none depends on another. The rule that decides where something goes:
+neither depends on the other. The rule that decides where something goes:
 
 > Anything that **runs** a project's code lives in that project's environment;
 > anything that only **reads or writes** project code lives in tooling's.
@@ -77,16 +178,17 @@ none depends on another. The rule that decides where something goes:
 So pytest is a dev dependency of each project, while ruff, ty and jinja2 are
 tooling dependencies. Tooling treats projects as files on disk: it never
 imports or installs a project's package. It doesn't assume where a project is
-(the project root is always passed with `--project-root`), and it doesn't
-hardcode package names: it reads them from each project's `pyproject.toml`,
-the same way the build backend does. Separate venvs also keep projects apart:
-importing one project from another fails the type check.
+(the project root is passed with `--project-root`, defaulting to the current
+directory), and it doesn't hardcode package names: it reads them from each
+project's `pyproject.toml`, the same way the build backend does.
+
+The package is called `ai-project-template` (so is its command), but its
+import package is still `tooling`.
 
 | Adding... | Command |
 |---|---|
-| a runtime dependency of a project | `uv add --project <project> <dep>` |
-| a tool that runs project code (e.g. pytest plugins) | `uv add --project <project> --dev <dep>` |
-| a tool that reads/writes project code (linters, codegen) | `uv add --project tooling <dep>` |
+| a tool that runs project code (e.g. pytest plugins), for every project | add it to `templates/project/pyproject.toml.j2` |
+| a tool that reads/writes project code (linters, codegen) | `uv add --project tooling <dep>` (pin exactly, see below) |
 | a dev dependency for testing tooling itself | `uv add --project tooling --dev <dep>` |
 
 ### Makefile vs tooling CLI
@@ -112,27 +214,29 @@ real one.
 
 ```bash
 make -C tooling check     # lint, typecheck and test the tooling
-make -C example check     # the same for the example project
 make -C tooling format    # ruff autofix + format
-uv run --project tooling tooling --project-root <project> --help
+make -C example check TOOLING='uv run --project ../tooling'   # check the example with your local tooling
+uv run --project tooling ai-project-template --project-root <project> --help
 ```
+
+`example/`'s Makefile pins a released version, like any generated project,
+which won't exist yet while you're working on the next one; the `TOOLING`
+override runs your working copy of tooling instead.
 
 ### The pre-commit hook
 
-`.githooks/pre-commit` (enabled with `git config core.hooksPath .githooks`)
-runs before every commit:
+`.githooks/pre-commit` runs before every commit:
 
 - `make -C <project> check` for every project the commit touches (`tooling`
-  included). Changing `tooling/` or the hook itself checks every project,
-  since every project runs tooling's ruff and ty.
+  and `example`), with `example/` checked against the local tooling. Changing
+  `tooling/` or the hook itself checks both.
 - a check that `example/` is exactly what `create-project` generates (apart
   from `uv.lock`). It fails if you've changed the project templates without
-  regenerating the example, or edited the example by hand. It's skipped if
-  you've deleted `example/`.
+  regenerating the example, or edited the example by hand.
 
-CI (`.github/workflows/check.yml`) runs the same script with `--all`, on
-every project. The make checks see the working tree, so unstaged changes are
-checked too; the example check compares against what's staged.
+CI (`.github/workflows/check.yml`) runs the same script with `--all`. The
+make checks see the working tree, so unstaged changes are checked too; the
+example check compares against what's staged.
 
 ### Extending
 
@@ -150,120 +254,39 @@ checked too; the example check compares against what's staged.
   `tooling/src/tooling/codegen/templates/module/` or `.../project/`, and a
   `TemplateFile` entry in `codegen/module_structure.py` or
   `codegen/project_structure.py`. Module templates receive `PACKAGE_NAME` and
-  `MODULE_NAME`, project templates `PACKAGE_NAME`, plus any variables set on
-  the `TemplateFile`.
+  `MODULE_NAME`, project templates `PACKAGE_NAME` and `TOOLING_SOURCE`, plus
+  any variables set on the `TemplateFile`.
 - **After changing the project templates,** regenerate the example so it
   stays exactly what `create-project` produces:
   ```bash
   rm -rf example
-  uv run --project tooling tooling --project-root example create-project
-  make -C example check
+  uv run --project tooling ai-project-template --project-root example create-project
+  make -C example check TOOLING='uv run --project ../tooling'
   ```
 - **Locating anything in a project:** go through `ProjectLayout`
   (`tooling/src/tooling/project_layout.py`), the single place that knows a
   project's layout. Never hardcode a package name in tooling code or
   templates; tooling's test fixtures run under both `example` and `my_proj` to
   catch it.
+- **Dependencies of tooling that projects run (ruff, ty, ...) are pinned
+  exactly** (`==`) in `tooling/pyproject.toml`. A released package is
+  installed without tooling's `uv.lock`, so a range would let two projects
+  on the same release get different versions.
 
-Lint and type-check config is per project, generated from the `ruff.toml.j2`
-and `ty.toml.j2` templates; `tooling/` has its own hand-written copies.
-`AGENTS.md` records the locked design decisions and the reasoning
-behind them; read it before changing anything structural.
+`AGENTS.md` records the locked design decisions and the reasoning behind them;
+read it before changing anything structural.
 
----
+### Releasing
 
-## 2. Developing a project with the template
+A release is a git tag `v<version>` on this repo; there's no package index.
 
-### Creating your project
+1. Set the new `version` in `tooling/pyproject.toml`.
+2. Regenerate `example/` (its Makefile pins the new version) and commit.
+3. Tag and push:
+   ```bash
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
 
-```bash
-uv run --project tooling tooling --project-root my_proj create-project
-make -C my_proj check
-```
-
-This generates `my_proj/` with the package `my_proj`; the package name
-defaults to the directory's name (pass `--name` to choose another). The
-project gets its own `Makefile`, lint and type-check config, `.gitignore` and
-pre-commit hook. The first `make` target creates the project's venv and
-`uv.lock`. `example/` is there for reference; delete it whenever you like.
-
-Projects must be created at the repo root, next to `tooling/`: a project's
-Makefile runs ruff and ty from `../tooling`. (This will change once tooling is
-released as a package.)
-
-To keep your project in its own git repository, initialise one inside it,
-enable its hook, and hide it from the template's repository:
-
-```bash
-git -C my_proj init
-git -C my_proj config core.hooksPath .githooks   # runs `make check` before each commit
-echo my_proj/ >> .git/info/exclude                # not .gitignore, which is tracked
-```
-
-To start over, or to rename a project, delete the directory and create it
-again (`create-project` refuses to touch a directory that already exists).
-
-### Creating a module
-
-```bash
-uv run --project tooling tooling --project-root my_proj create-module --name billing
-```
-
-This scaffolds `my_proj/src/my_proj/modules/billing/` with its `__init__.py`,
-`api.py` and `tests/`. Package and module names are lowercase snake_case
-(letters, digits, single underscores; not a Python keyword). Neither command
-ever overwrites existing files.
-
-### The module rules
-
-- A module's public interface is **`api.py`**, and nothing else. Other modules
-  import only `from <package>.modules.<other>.api import <name>`.
-- `api.py` defines its public functions directly (they may delegate to
-  `internal/`). It doesn't re-export names imported from elsewhere.
-- Within a module, and in its own `tests/`, everything (internals included) may
-  be imported.
-- `__init__.py` files contain only their generated marker docstring. No
-  imports, no re-exports, no code.
-- Types that cross a module boundary will live in a built-in shared types
-  module (not yet created); types used only inside one module live in its
-  `internal/types.py`.
-
-### Day-to-day commands
-
-```bash
-make -C my_proj check     # run before considering any change finished
-make -C my_proj format    # fix formatting and auto-fixable lint errors
-make -C my_proj test      # just the tests
-make -C my_proj run       # run the project
-uv add --project my_proj <dep>    # add a runtime dependency
-```
-
-(Inside the project directory, plain `make check` etc. work too.) Agents
-should use the Makefile targets rather than invoking tools directly: they run
-each tool with the right config in the right environment.
-
----
-
-## 3. Shipping a project
-
-Each project directory is a complete, self-contained uv project. Tooling, and
-the project's Makefile and lint config, are development-time only, so a
-project can be shipped without tooling: build from its directory alone.
-
-```bash
-cd my_proj
-uv sync --frozen --no-dev           # install exactly what uv.lock pins, without dev deps (pytest)
-uv run --frozen --no-dev app        # run it
-uv build --wheel                    # build a wheel (dist/my_proj-<version>-py3-none-any.whl)
-```
-
-- `--frozen` installs from `uv.lock` as-is, without re-resolving, so what you
-  ship is what you tested. Commit the project's `uv.lock`.
-- The console script is called `app` in every project. If you publish the
-  package and want a branded command, add another entry to
-  `[project.scripts]`, e.g. `my-proj = "my_proj.main:main"`.
-- Module tests live inside the package, so they're included in the wheel. To
-  leave them out, exclude them in the `[tool.uv.build-backend]` section of the
-  project's `pyproject.toml`.
-- Set the project's `version` and `description` (and add `authors`) in its
-  `pyproject.toml` before releasing.
+Releases can't be changed once projects use them: never move or delete a
+pushed tag; release a new version instead.

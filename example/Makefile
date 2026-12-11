@@ -11,10 +11,11 @@
 # one run, rather than exiting after the first failure
 MAKEFLAGS += -k
 
-# Runs a command in tooling's environment. For now tooling must sit next to
-# this project (as in the template repo); this will become a pinned release
-# of tooling once it is published.
-TOOLING := uv run --project ../tooling
+# Runs a command in tooling's environment: the release of ai-project-template
+# this project was created with, which pins the versions of ruff and ty.
+# Change the version (the @v... tag) to upgrade. ruff and ty run as
+# `python -m` because they come from tooling's dependencies, not tooling itself.
+TOOLING := uvx --from 'git+https://github.com/samfeast/ai-project-template@v0.0.1#subdirectory=tooling'
 
 PROJECT := $(notdir $(CURDIR))
 
@@ -39,7 +40,7 @@ help:
 		awk 'BEGIN {FS = ":.*## "}; {printf "  make %-20s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "Working with the source (e.g. creating modules) is the tooling CLI's job:"
-	@echo "  $(TOOLING) tooling --project-root . --help"
+	@echo "  $(TOOLING) ai-project-template --help"
 
 # --- checks ------------------------------------------------------------------
 
@@ -50,15 +51,15 @@ lint: ruff-check ruff-format-check ## ruff lint + format check
 	@:
 
 ruff-check: ## ruff lint only
-	$(call step,ruff lint,$(TOOLING) ruff check .)
+	$(call step,ruff lint,$(TOOLING) python -m ruff check .)
 
 ruff-format-check: ## ruff format check only
-	$(call step,ruff format check,$(TOOLING) ruff format --check .)
+	$(call step,ruff format check,$(TOOLING) python -m ruff format --check .)
 
 # ty runs from tooling's venv but reads this project's, so that must be synced
 # first
 typecheck: sync ## ty, against this project's venv
-	$(call step,ty,$(TOOLING) ty check --python .venv)
+	$(call step,ty,$(TOOLING) python -m ty check --python .venv)
 
 # pytest exits 5 when no tests are collected - treat that as success
 test: ## pytest, in this project's venv
@@ -69,8 +70,8 @@ test: ## pytest, in this project's venv
 # --exit-zero so formatting still runs when lint errors remain that can't be
 # fixed automatically (ruff still prints them; `make check` still fails)
 format: ## ruff autofix + format
-	$(TOOLING) ruff check --fix --exit-zero .
-	$(TOOLING) ruff format .
+	$(TOOLING) python -m ruff check --fix --exit-zero .
+	$(TOOLING) python -m ruff format .
 
 sync: ## sync this project's venv
 	@uv sync --quiet

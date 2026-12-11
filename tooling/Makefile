@@ -34,7 +34,7 @@ help:
 		awk 'BEGIN {FS = ":.*## "}; {printf "  make %-20s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "The tooling CLI itself:"
-	@echo "  uv run tooling --help"
+	@echo "  uv run ai-project-template --help"
 
 # --- checks ------------------------------------------------------------------
 
@@ -45,14 +45,14 @@ lint: ruff-check ruff-format-check ## ruff lint + format check
 	@:
 
 ruff-check: ## ruff lint only
-	$(call step,ruff lint,$(TOOLING) ruff check .)
+	$(call step,ruff lint,$(TOOLING) python -m ruff check .)
 
 ruff-format-check: ## ruff format check only
-	$(call step,ruff format check,$(TOOLING) ruff format --check .)
+	$(call step,ruff format check,$(TOOLING) python -m ruff format --check .)
 
 # ty reads the venv, so it must be synced first
 typecheck: sync ## ty, against tooling's venv
-	$(call step,ty,$(TOOLING) ty check --python .venv)
+	$(call step,ty,$(TOOLING) python -m ty check --python .venv)
 
 # pytest exits 5 when no tests are collected - treat that as success
 test: ## pytest, in tooling's venv
@@ -63,11 +63,11 @@ test: ## pytest, in tooling's venv
 # --exit-zero so formatting still runs when lint errors remain that can't be
 # fixed automatically (ruff still prints them; `make check` still fails)
 format: ## ruff autofix + format
-	$(TOOLING) ruff check --fix --exit-zero .
-	$(TOOLING) ruff format .
+	$(TOOLING) python -m ruff check --fix --exit-zero .
+	$(TOOLING) python -m ruff format .
 
 sync: ## sync tooling's venv
 	@uv sync --quiet
 
 run: ## run the tooling CLI (shows its help)
-	uv run tooling --help
+	uv run ai-project-template --help

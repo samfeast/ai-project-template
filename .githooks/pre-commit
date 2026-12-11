@@ -51,8 +51,17 @@ fi
 
 # 1. Each affected project's checks, with its own Makefile. Every project is
 # checked even if an earlier one fails, so all failures are reported.
+#
+# A generated project's Makefile runs the release of tooling it pins. Here it
+# runs this repo's tooling instead, so changes to tooling are checked against
+# example/ before they are released (and an unreleased version has no tag yet).
 for project in $projects; do
-    make --no-print-directory -C "$project" check || status=1
+    if [ "$project" = tooling ]; then
+        make --no-print-directory -C "$project" check || status=1
+    else
+        make --no-print-directory -C "$project" check TOOLING="uv run --project ../tooling" ||
+            status=1
+    fi
 done
 
 # 2. example/ is up to date with the project templates. Skipped if the
@@ -61,7 +70,7 @@ if git ls-files --error-unmatch example/pyproject.toml >/dev/null 2>&1; then
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
 
-    if ! gen_out=$(uv run --project tooling tooling --project-root "$tmp/example" \
+    if ! gen_out=$(uv run --project tooling ai-project-template --project-root "$tmp/example" \
         create-project 2>&1); then
         printf '%s\n' "$gen_out"
         echo "$failed example is up to date (create-project failed)"
@@ -84,8 +93,8 @@ if git ls-files --error-unmatch example/pyproject.toml >/dev/null 2>&1; then
             printf '%s\n' "$diff_out"
             echo "$failed example is up to date. Regenerate it with:"
             echo "  rm -rf example"
-            echo "  uv run --project tooling tooling --project-root example create-project"
-            echo "  make -C example check   # recreates example/uv.lock"
+            echo "  uv run --project tooling ai-project-template --project-root example create-project"
+            echo "  make -C example check TOOLING='uv run --project ../tooling'   # recreates example/uv.lock"
             status=1
         else
             echo "$passed example is up to date"

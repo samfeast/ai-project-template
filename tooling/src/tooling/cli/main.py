@@ -12,14 +12,17 @@ from tooling.types.result import Error, Result, is_error
 # since create-project runs before there is anything to resolve
 type CommandFunc = Callable[[argparse.Namespace, Path], Result[None, Error]]
 
+PROG = "ai-project-template"
+
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="tooling")
+    parser = argparse.ArgumentParser(prog=PROG)
     parser.add_argument(
         "--project-root",
         type=Path,
-        required=True,
-        help="path to the project: the directory containing its pyproject.toml",
+        default=Path(),
+        help="path to the project: the directory containing its pyproject.toml "
+        "(default: the current directory)",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -43,5 +46,5 @@ def _report_error(error: Error) -> int:
     if details:
         message += f" ({details})"
 
-    print(f"tooling: error: {message}", file=sys.stderr)
+    print(f"{PROG}: error: {message}", file=sys.stderr)
     return 1

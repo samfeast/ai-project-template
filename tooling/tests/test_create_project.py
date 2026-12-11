@@ -9,6 +9,7 @@ from tooling.codegen import render as render_mod
 from tooling.codegen.create_module import create_module
 from tooling.codegen.create_project import create_project
 from tooling.codegen.project_structure import MODULES_FILES, PACKAGE_FILES, ROOT_FILES
+from tooling.codegen.tooling_source import tooling_source
 from tooling.project_layout import ProjectLayout, resolve_project_layout
 from tooling.types.result import is_error, is_ok, unwrap_ok
 
@@ -31,6 +32,7 @@ def test_generates_project(tmp_path: Path, package_name: str) -> None:
         "ruff.toml",
         "ty.toml",
         ".githooks/pre-commit",
+        ".github/workflows/check.yml",
         f"src/{package_name}/__init__.py",
         f"src/{package_name}/main.py",
         f"src/{package_name}/modules/__init__.py",
@@ -69,7 +71,16 @@ def test_all_templates_receive_package_name(
 
     templates = {f.template for f in (*ROOT_FILES, *PACKAGE_FILES, *MODULES_FILES)}
     assert render_calls.keys() == templates
-    assert all(v == {"PACKAGE_NAME": package_name} for v in render_calls.values())
+    expected = {"PACKAGE_NAME": package_name, "TOOLING_SOURCE": tooling_source()}
+    assert all(v == expected for v in render_calls.values())
+
+
+def test_makefile_pins_this_release_of_tooling(tmp_path: Path, package_name: str) -> None:
+    root = tmp_path / "project_dir"
+
+    assert is_ok(create_project(root, package_name))
+
+    assert f"TOOLING := uvx --from '{tooling_source()}'\n" in (root / "Makefile").read_text()
 
 
 def test_modules_can_be_created_in_generated_project(tmp_path: Path, package_name: str) -> None:
