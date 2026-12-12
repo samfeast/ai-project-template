@@ -35,8 +35,9 @@ You don't clone this repository: the CLI is released as git tags of it, and
 [`uvx`](https://docs.astral.sh/uv/guides/tools/) runs a release in an
 isolated environment of its own.
 
-In the commands below, replace `vX.Y.Z` with a release. To list the
-releases, see the repository's
+In the commands below, replace `vX.Y.Z` with a release. Releases before
+v0.0.4 don't work: if your project was created with one, change the version
+in its Makefile's `TOOLING` line to a later release. To list the releases, see the repository's
 [tags](https://github.com/samfeast/ai-project-template/tags) or run:
 
 ```bash
@@ -168,8 +169,10 @@ uv build --wheel                    # build a wheel (dist/my_proj-<version>-py3-
 ├── tests/                    # its tests
 ├── Makefile                  # checks for the package itself: make check
 ├── scripts/step              # runs one check, printing PASSED/FAILED
+├── scripts/release           # makes a release: version, commit, tag, push
 ├── ruff.toml, ty.toml        # lint and type-check config for the package itself
-├── .githooks/pre-commit      # this repo's checks, before each commit (and in CI)
+├── .githooks/                # pre-commit: this repo's checks (also run in CI)
+│                             # pre-push: refuses release tags that don't match the version
 ├── .github/workflows/        # CI for this repo: the same checks as the hook
 └── AGENTS.md                 # context for agents developing this template
 ```
@@ -206,9 +209,10 @@ import package is still `tooling`.
 | a tool that reads/writes project code (linters, codegen) | `uv add <dep>` (pin exactly, see below) |
 | a dev dependency for testing tooling itself | `uv add --dev <dep>` |
 
-### Makefile vs tooling CLI
+### Makefile, tooling CLI and `scripts/`
 
-The two front doors are split by kind of task, and never wrap each other:
+There are three front doors, each for one kind of task, and none wraps
+another. Users of the template only ever see the first two.
 
 - **Makefile: checks and other fixed actions, one per project.** One-shot,
   argument-free, logic-free targets; each is a single tool invocation in the
@@ -218,6 +222,10 @@ The two front doors are split by kind of task, and never wrap each other:
 - **Tooling CLI: working with the project source.** Anything with
   subcommands, arguments or options (codegen today; dependency-graph analysis
   later). It's argparse plus ordinary, testable Python.
+- **`scripts/`: maintaining this repo itself.** Operations on the template
+  repo, never on a project; today that's `scripts/release`. Scripts aren't
+  part of the package, so they never ship to users. (`scripts/step` is the
+  Makefile's helper for PASSED/FAILED output, not something you run.)
 
 A check that needs real code (such as the future architecture linter) is
 written as a tooling CLI command, then called from a Make target like any other
@@ -234,6 +242,7 @@ make check                # lint, typecheck and test the tooling
 make check VERBOSE=1      # the same, showing each check's full output
 make format               # ruff autofix + format
 uv run ai-project-template --project-root <project> --help
+scripts/release patch     # make a release (see Releasing below)
 ```
 
 To try a generated project by hand, create one in a scratch directory with
@@ -242,11 +251,15 @@ yet while you're working on the next one, so run its targets with
 `TOOLING='uv run --project <path to this repo>'` to use your working copy of
 tooling instead.
 
-### The pre-commit hook
+### The git hooks
 
-`.githooks/pre-commit` runs `make check` before every commit.
-CI (`.github/workflows/check.yml`) runs the same script. The checks see the
-working tree, so unstaged changes are checked too.
+Enabled once per clone with `git config core.hooksPath .githooks`:
+
+- `.githooks/pre-commit` runs `make check` before every commit. CI
+  (`.github/workflows/check.yml`) runs the same script. The checks see the
+  working tree, so unstaged changes are checked too.
+- `.githooks/pre-push` refuses to push a release tag that doesn't match the
+  version in `pyproject.toml` (see Releasing).
 
 ### Extending
 
@@ -282,14 +295,53 @@ read it before changing anything structural.
 ### Releasing
 
 A release is a git tag `v<version>` on this repo; there's no package index.
+A generated project's Makefile pins the release it was created with, and
+that pin is built from the `version` in `pyproject.toml`. So **the version
+and the tag must always change together**: never tag or edit the version by
+hand. `scripts/release` does both.
 
-1. Set the new `version` in `pyproject.toml`.
-2. Run `uv lock` (the lock records the version) and commit.
-3. Tag and push:
-   ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
-   ```
+**1. Get `main` ready.** Merge everything that belongs in the release and
+push it, so your `main` matches `origin/main` and the working tree is clean.
+
+**2. Run the script** from the repo root, with the kind of bump or an exact
+version:
+
+```bash
+scripts/release patch     # 0.1.2 -> 0.1.3: fixes
+scripts/release minor     # 0.1.2 -> 0.2.0: new features
+scripts/release major     # 0.1.2 -> 1.0.0: breaking changes
+scripts/release 0.4.0     # an exact X.Y.Z, newer than the current version
+```
+
+Before changing anything, it checks that:
+
+- you're on `main`, with no uncommitted changes;
+- `main` is the same commit as `origin/main` (it fetches first);
+- the new version is newer than the current one, and its tag doesn't exist
+  locally or on GitHub;
+- `make check` passes.
+
+If any check fails, it stops with the reason and nothing has changed. Then
+it sets the version with `uv version` (which updates `pyproject.toml` and
+`uv.lock`), commits both as `release v<version>`, and tags that commit.
+
+**3. Confirm the push.** The script asks before pushing; answer `y` to push
+`main` and the tag together (`git push --atomic`: both or neither). Any
+other answer leaves the commit and tag on your machine only, and the script
+prints the commands to push them later or to undo them.
+
+**4. Try the release** as a user would, in a scratch directory:
+
+```bash
+uvx --from 'git+https://github.com/samfeast/ai-project-template@v<version>' \
+    ai-project-template --project-root scratch_proj create-project
+cd scratch_proj && make check
+```
 
 Releases can't be changed once projects use them: never move or delete a
-pushed tag; release a new version instead.
+pushed tag; if a release is broken, release a new version instead. As a
+backstop, the `.githooks/pre-push` hook refuses to push a `v*` tag whose
+commit doesn't have that version in `pyproject.toml`.
+
+v0.0.3 is such a broken release: it was tagged without bumping the version,
+so its projects pin v0.0.2, which can't be installed.
