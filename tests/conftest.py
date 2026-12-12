@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -53,3 +54,12 @@ def render_calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, str]]:
 
     monkeypatch.setattr(render_mod.TemplateRenderer, "render", recording_render)
     return seen
+
+
+@pytest.fixture(autouse=True)
+def _isolate_from_outer_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Tests also run inside this repo's pre-commit hook, where git sets
+    # variables such as GIT_INDEX_FILE: without this, git commands in the
+    # tests (e.g. create-project's `git init`) could act on this repo
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)

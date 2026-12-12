@@ -8,8 +8,9 @@
 # anything that only READS/WRITES it (ruff, ty, codegen) runs in tooling's.
 
 # The release of ai-project-template this project uses, which also pins the
-# versions of ruff and ty. Change it to upgrade.
-TOOLING_VERSION := {{ TOOLING_VERSION }}
+# versions of ruff and ty. It's read from .tooling-version, which ./tooling
+# reads too: change the version there to upgrade.
+TOOLING_VERSION := $(shell cat .tooling-version)
 
 # Keep going after a failed target so `make check` reports every failure in
 # one run, rather than exiting after the first failure
@@ -34,7 +35,7 @@ else printf '%s\n' "$$out"; printf "$${r}FAILED$${n} %s\n" '$(1) ($(PROJECT))'; 
 endef
 
 .DEFAULT_GOAL := help
-.PHONY: help check lint ruff-check ruff-format-check typecheck test format sync run
+.PHONY: help check lint ruff-check ruff-format-check typecheck test format sync run setup
 
 # Help is generated from the `## description` on each target line
 help:
@@ -43,7 +44,7 @@ help:
 		awk 'BEGIN {FS = ":.*## "}; {printf "  make %-20s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "Working with the source (e.g. creating modules) is the tooling CLI's job:"
-	@echo "  $(TOOLING) ai-project-template --help"
+	@echo "  ./tooling --help"
 
 # --- checks ------------------------------------------------------------------
 
@@ -81,3 +82,8 @@ sync: ## sync this project's venv
 
 run: ## run this project's `app` console script
 	uv run app
+
+# git doesn't copy this setting when a repository is cloned, so every clone
+# needs it once (create-project sets it in the repository it creates)
+setup: ## enable this project's git hooks (once per clone)
+	git config core.hooksPath .githooks

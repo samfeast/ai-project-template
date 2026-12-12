@@ -95,21 +95,38 @@ tooling's.**
 - **Projects are self-contained**: everything a project needs to be
   developed and checked is generated into it, so it lives in its own git
   repository. A generated project includes its `Makefile`, `ruff.toml`,
-  `ty.toml`, `.gitignore` and `.githooks/pre-commit` (runs `make check`).
+  `ty.toml`, `.gitignore`, `.tooling-version`, `tooling` script and
+  `.githooks/pre-commit` (runs `make check`).
   Projects assume git but not a git host, so no CI config is generated: a
   user's pipeline only needs uv and `make check`.
-- **A project reaches tooling only through the `TOOLING` variable** in its
-  generated `Makefile`: `uvx --from 'git+<TOOLING_REPOSITORY>@v$(TOOLING_VERSION)'`,
-  pinning the release it was created with. `TOOLING_VERSION` is a variable
-  of its own at the top of the Makefile, so upgrading means changing one
-  obvious line. Both values come from `tooling_release()`
+- **`create-project` runs `git init` and enables the hooks**
+  (`git config core.hooksPath .githooks`; `codegen/init_git.py`). It skips
+  both, with a note, if git isn't installed or the new project is inside an
+  existing git repository (there `core.hooksPath` would apply to the whole
+  repository). git doesn't copy `core.hooksPath` into clones, so every
+  Makefile (projects' and tooling's) has `make setup` to set it once per
+  clone. Tooling never makes commits.
+- **A project pins its release of tooling in `.tooling-version`** (just the
+  version, like `.python-version`), and reaches tooling only through two
+  generated files that both read it:
+  - the `Makefile`'s `TOOLING` variable,
+    `uvx --from 'git+<TOOLING_REPOSITORY>@v$(TOOLING_VERSION)'`, for checks;
+  - the `./tooling` script, the project's way to run the CLI: a pure
+    pass-through (`uvx --from ... ai-project-template --project-root
+    <project> "$@"`) that knows no commands, so it can't drift from the
+    CLI. Users never type `uvx --from` after creating a project, and the CLI
+    always runs at the project's pinned release.
+
+  Upgrading means changing the one line in `.tooling-version`. The
+  repository and version come from `tooling_release()`
   (`codegen/tooling_release.py`), which reads the installed package's version
   and `[project.urls] Repository`, so `pyproject.toml` is their single
   source. ruff and ty run as `$(TOOLING) python -m ruff` / `python -m ty`:
   they're dependencies of the package, and uvx warns when running a
   dependency's executable directly. Don't add other references to where
-  tooling comes from. The test of the pin asks make for the variable's value rather than
-  matching the Makefile's text.
+  tooling comes from. The tests of the pin ask make for the variable's value
+  and run the script against a stand-in `uvx`, rather than matching the
+  files' text, and check that changing `.tooling-version` changes both.
 - **Tooling's dependencies that projects run (ruff, ty, later the
   architecture linter's) are pinned exactly (`==`)** in
   `pyproject.toml`. A release is installed without tooling's
@@ -224,12 +241,15 @@ underlying commands):
 make check                    # lint + typecheck + test tooling, all failures reported (run before finishing work)
 make check VERBOSE=1          # the same, with each check's full output
 make format                   # ruff autofix + format
+make setup                    # enable the git hooks (once per clone)
 ```
 
 To try a generated project by hand, create it outside the repo (or in a
 scratch directory). Its Makefile pins a released version of tooling, which
 doesn't exist yet for the version being developed, so run its targets with
 `TOOLING='uv run --project <path to this repo>'` to use the working copy.
+Its `./tooling` always runs the pinned release: run CLI commands with the
+`uv run ai-project-template ...` commands below instead.
 
 Working with the source (tooling CLI):
 
@@ -290,8 +310,8 @@ push without the user's explicit go-ahead.
 
 ## Git hooks and CI
 
-The repo's hooks are enabled per clone with `git config core.hooksPath
-.githooks`:
+The repo's hooks are enabled per clone with `make setup` (`git config
+core.hooksPath .githooks`):
 
 - `.githooks/pre-commit` runs `make check`. CI
   (`.github/workflows/check.yml`) runs the same script.

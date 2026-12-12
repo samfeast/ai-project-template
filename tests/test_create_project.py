@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from tooling.cli.main import main
+from tooling.codegen import init_git as init_git_mod
 from tooling.codegen import render as render_mod
 from tooling.codegen.create_module import create_module
 from tooling.codegen.create_project import create_project
@@ -16,7 +17,17 @@ from tooling.types.result import is_error, is_ok, unwrap_ok
 
 
 def _files(root: Path) -> set[str]:
-    return {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+    paths = (p.relative_to(root) for p in root.rglob("*") if p.is_file())
+    return {str(p) for p in paths if p.parts[0] != ".git"}
+
+
+def _git_config(root: Path, key: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), "config", "--local", "--default", "", key],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
 def test_generates_project(tmp_path: Path, package_name: str) -> None:
@@ -28,6 +39,8 @@ def test_generates_project(tmp_path: Path, package_name: str) -> None:
         "pyproject.toml",
         "README.md",
         ".python-version",
+        ".tooling-version",
+        "tooling",
         ".gitignore",
         "Makefile",
         "ruff.toml",
@@ -55,12 +68,13 @@ def test_pyproject_names_package_and_console_script(tmp_path: Path, package_name
     assert "authors" not in pyproject["project"]
 
 
-def test_git_hook_is_executable(tmp_path: Path, package_name: str) -> None:
+def test_scripts_are_executable(tmp_path: Path, package_name: str) -> None:
     root = tmp_path / "project_dir"
 
     assert is_ok(create_project(root, package_name))
 
     assert os.access(root / ".githooks" / "pre-commit", os.X_OK)
+    assert os.access(root / "tooling", os.X_OK)
     assert not os.access(root / "pyproject.toml", os.X_OK)
 
 
@@ -103,6 +117,112 @@ def test_makefile_pins_this_release_of_tooling(tmp_path: Path, package_name: str
     release = tooling_release()
     assert _make_variable(root, tmp_path, "TOOLING_VERSION") == release.version
     assert _make_variable(root, tmp_path, "TOOLING") == f"uvx --from '{release.source}'"
+
+
+def _run_tooling_script(root: Path, tmp_path: Path, cwd: Path) -> list[str]:
+    # A stand-in uvx that prints its arguments, one per line, so the test sees
+    # exactly what the script would run without installing anything
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    uvx = bin_dir / "uvx"
+    uvx.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
+    uvx.chmod(0o755)
+    out = subprocess.run(
+        [str(root / "tooling"), "create-module", "--name", "billing"],
+        cwd=cwd,
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return out.splitlines()
+
+
+def test_tooling_script_runs_pinned_cli_on_project(tmp_path: Path, package_name: str) -> None:
+    root = tmp_path / "project_dir"
+    assert is_ok(create_project(root, package_name))
+
+    # From a subdirectory: the script still targets the project root
+    args = _run_tooling_script(root, tmp_path, cwd=root / "src")
+
+    assert args == [
+        "--from",
+        tooling_release().source,
+        "ai-project-template",
+        "--project-root",
+        str(root.resolve()),
+        "create-module",
+        "--name",
+        "billing",
+    ]
+
+
+def test_tooling_version_file_is_the_single_pin(tmp_path: Path, package_name: str) -> None:
+    root = tmp_path / "project_dir"
+    assert is_ok(create_project(root, package_name))
+    (root / ".tooling-version").write_text("9.9.9\n")
+
+    upgraded = f"git+{tooling_release().repository}@v9.9.9"
+    assert _make_variable(root, tmp_path, "TOOLING") == f"uvx --from '{upgraded}'"
+    assert _run_tooling_script(root, tmp_path, cwd=root)[1] == upgraded
+
+
+def test_initialises_git_repository_with_hooks_enabled(tmp_path: Path, package_name: str) -> None:
+    root = tmp_path / "project_dir"
+    assert is_ok(create_project(root, package_name))
+
+    assert (root / ".git").is_dir()
+    assert _git_config(root, "core.hooksPath") == ".githooks"
+
+
+def test_make_setup_enables_hooks(tmp_path: Path, package_name: str) -> None:
+    root = tmp_path / "project_dir"
+    assert is_ok(create_project(root, package_name))
+    subprocess.run(["git", "-C", str(root), "config", "--unset", "core.hooksPath"], check=True)
+
+    subprocess.run(["make", "-s", "setup"], cwd=root, check=True)
+
+    assert _git_config(root, "core.hooksPath") == ".githooks"
+
+
+def test_skips_git_inside_existing_repository(tmp_path: Path, package_name: str) -> None:
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    subprocess.run(["git", "init", "--quiet", str(outer)], check=True)
+    root = outer / "project_dir"
+
+    assert is_ok(create_project(root, package_name))
+
+    assert not (root / ".git").exists()
+    assert _git_config(outer, "core.hooksPath") == ""
+
+
+def test_skips_git_when_not_installed(
+    tmp_path: Path, package_name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(init_git_mod.shutil, "which", lambda _name: None)
+    root = tmp_path / "project_dir"
+
+    assert is_ok(create_project(root, package_name))
+
+    assert not (root / ".git").exists()
+    assert (root / "pyproject.toml").is_file()
+
+
+def test_reports_failed_git_command(
+    tmp_path: Path, package_name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def failing_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        returncode = 1 if args[0] in ("rev-parse", "init") else 0
+        return subprocess.CompletedProcess(args, returncode, stdout="", stderr="boom")
+
+    monkeypatch.setattr(init_git_mod, "_git", failing_git)
+
+    res = create_project(tmp_path / "project_dir", package_name)
+
+    assert is_error(res)
+    assert "`git init --quiet` failed: boom" in res.error_message
+    assert "make setup" in res.error_message
 
 
 def test_reports_written_paths_relative_to_project_root(

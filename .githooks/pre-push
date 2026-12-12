@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Install: git config core.hooksPath .githooks
+# Enable once per clone: make setup
 #
 # Refuses to push a release tag v<version> unless pyproject.toml at the tagged
 # commit says version = "<version>". Generated projects pin tooling by that

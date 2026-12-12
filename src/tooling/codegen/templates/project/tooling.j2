@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs the ai-project-template CLI at the release this project pins in
+# .tooling-version, on this project, from any directory inside it:
+#   ./tooling --help
+#   ./tooling create-module --name billing
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")" && pwd -P)
+version=$(<"$root/.tooling-version")
+
+exec uvx --from "git+{{ TOOLING_REPOSITORY }}@v$version" \
+    ai-project-template --project-root "$root" "$@"

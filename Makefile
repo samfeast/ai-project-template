@@ -7,7 +7,7 @@ MAKEFLAGS += -k
 # Runs a check, prints PASSED on success, and prints the failure otherwise
 STEP := ./scripts/step
 
-.PHONY: help check lint typecheck test format
+.PHONY: help check lint typecheck test format setup
 
 # Help is generated from the `## description` on each target line
 help:
@@ -40,3 +40,7 @@ test: ## pytest
 format: ## ruff autofix + format
 	uv run python -m ruff check --fix --exit-zero .
 	uv run python -m ruff format .
+
+# git doesn't copy this setting when a repository is cloned
+setup: ## enable this repo's git hooks (once per clone)
+	git config core.hooksPath .githooks

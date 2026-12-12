@@ -37,8 +37,8 @@ isolated environment of its own.
 
 In the commands below, replace `vX.Y.Z` with a release. Releases before
 v0.0.4 don't work: if your project was created with one, change the version
-in its Makefile's `TOOLING` line to a later release (in projects created since,
-it's the `TOOLING_VERSION` line). To list the releases, see the repository's
+in its Makefile's `TOOLING` line to a later release. (Projects created after
+v0.0.4 keep the version in `.tooling-version` instead.) To list the releases, see the repository's
 [tags](https://github.com/samfeast/ai-project-template/tags) or run:
 
 ```bash
@@ -51,13 +51,16 @@ git ls-remote --tags https://github.com/samfeast/ai-project-template
 uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z' \
     ai-project-template --project-root my_proj create-project
 cd my_proj
-git init
-git config core.hooksPath .githooks   # runs `make check` before each commit
 make check
 ```
 
 This generates `my_proj/` with the package `my_proj`; the package name
-defaults to the directory's name (pass `--name` to choose another). The first
+defaults to the directory's name (pass `--name` to choose another). It also
+runs `git init` and enables the project's pre-commit hook, which runs `make
+check` before each commit. It skips both, with a note, if git isn't installed
+or `my_proj/` would be inside an existing git repository. The hook
+setting isn't copied when a repository is cloned, so run `make setup` once in
+every new clone. Projects assume git, but not a git host. The first
 `make` target creates the project's venv and `uv.lock`. To start over, delete
 the directory and create it again (`create-project` refuses to touch a
 directory that already exists).
@@ -67,6 +70,8 @@ A generated project is complete on its own:
 ```
 my_proj/
 ├── pyproject.toml, uv.lock, .python-version
+├── .tooling-version          # the release of the template this project uses
+├── tooling                   # runs that release's CLI: ./tooling --help
 ├── Makefile                  # checks and actions: make check, make run...
 ├── ruff.toml, ty.toml        # lint and type-check config
 ├── .githooks/pre-commit      # runs `make check` before each commit
@@ -80,9 +85,10 @@ my_proj/
             └── tests/        # the module's unit tests
 ```
 
-The Makefile pins the release of the template it was created with (the
-`TOOLING_VERSION` line at its top), which also fixes the versions of ruff and
-ty, so every machine runs the same checks. To upgrade, change that line.
+`.tooling-version` pins the release of the template the project was created
+with. Both the Makefile and `./tooling` read it, and it also fixes the
+versions of ruff and ty, so every machine runs the same checks. To upgrade,
+change the version in that file.
 
 No CI configuration is generated, since that depends on where you host the
 repository. To add CI, have a pipeline install [uv](https://docs.astral.sh/uv/)
@@ -90,17 +96,15 @@ and run `make check`: the same checks as the pre-commit hook.
 
 ### Creating a module
 
-From inside the project, using the release your Makefile pins (its
-`TOOLING_VERSION` line; running `make` on its own prints the exact command):
+Use the project's `./tooling` script, from anywhere inside the project:
 
 ```bash
-uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z' \
-    ai-project-template create-module --name billing
+./tooling create-module --name billing
 ```
 
-To avoid typing that, install the CLI once with `uv tool install` (same
-`--from` URL); then it's just `ai-project-template create-module --name
-billing`. Keep the installed version the same as the one your Makefile pins.
+`./tooling` runs the CLI at the release in `.tooling-version` (with `uvx`, so
+nothing is installed), always on this project: it passes its own directory
+as `--project-root`. `./tooling --help` lists the commands.
 
 This scaffolds `src/my_proj/modules/billing/` with its `__init__.py`,
 `api.py` and `tests/`. Package and module names are lowercase snake_case
@@ -178,10 +182,10 @@ uv build --wheel                    # build a wheel (dist/my_proj-<version>-py3-
 └── AGENTS.md                 # context for agents developing this template
 ```
 
-After cloning, enable the repo's git hook (once per clone):
+After cloning, enable the repo's git hooks (once per clone):
 
 ```bash
-git config core.hooksPath .githooks
+make setup
 ```
 
 ### How the repo is organised
@@ -250,11 +254,13 @@ To try a generated project by hand, create one in a scratch directory with
 the command above. Its Makefile pins a released version, which won't exist
 yet while you're working on the next one, so run its targets with
 `TOOLING='uv run --project <path to this repo>'` to use your working copy of
-tooling instead.
+tooling instead. `./tooling` always runs the pinned release, so run CLI
+commands with `uv run ai-project-template --project-root <project> ...`
+from this repo instead.
 
 ### The git hooks
 
-Enabled once per clone with `git config core.hooksPath .githooks`:
+Enabled once per clone with `make setup` (which runs `git config core.hooksPath .githooks`):
 
 - `.githooks/pre-commit` runs `make check` before every commit. CI
   (`.github/workflows/check.yml`) runs the same script. The checks see the
@@ -297,8 +303,8 @@ read it before changing anything structural.
 ### Releasing
 
 A release is a git tag `v<version>` on this repo; there's no package index.
-A generated project's Makefile pins the release it was created with, and
-that pin is built from the `version` in `pyproject.toml`. So **the version
+A generated project pins the release it was created with (in its
+`.tooling-version`), and that pin is built from the `version` in `pyproject.toml`. So **the version
 and the tag must always change together**: never tag or edit the version by
 hand. `scripts/release` does both.
 

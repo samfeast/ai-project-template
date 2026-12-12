@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from tooling.codegen.init_git import init_git
 from tooling.codegen.project_structure import MODULES_FILES, PACKAGE_FILES, ROOT_FILES
 from tooling.codegen.render import render_files, write_files
 from tooling.codegen.tooling_release import tooling_release
@@ -64,4 +65,8 @@ def create_project(project_root: Path, package_name: str | None) -> Result[None,
     except FileExistsError as e:
         return Error(error_message=f"Refusing to overwrite existing path: {e.filename}")
 
-    return write_files(files=rendered_files, display_root=root)
+    res = write_files(files=rendered_files, display_root=root)
+    if is_error(res):
+        return res
+
+    return init_git(root)
