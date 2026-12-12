@@ -2,7 +2,7 @@ from pathlib import Path
 
 from tooling.codegen.project_structure import MODULES_FILES, PACKAGE_FILES, ROOT_FILES
 from tooling.codegen.render import render_files, write_files
-from tooling.codegen.tooling_source import tooling_source
+from tooling.codegen.tooling_release import tooling_release
 from tooling.project_layout import ProjectLayout
 from tooling.types.errors import ValidationError
 from tooling.types.result import Error, Result, is_error
@@ -33,7 +33,12 @@ def create_project(project_root: Path, package_name: str | None) -> Result[None,
 
     layout = ProjectLayout(root=root, package_name=package_name)
 
-    variables = {"PACKAGE_NAME": package_name, "TOOLING_SOURCE": tooling_source()}
+    release = tooling_release()
+    variables = {
+        "PACKAGE_NAME": package_name,
+        "TOOLING_REPOSITORY": release.repository,
+        "TOOLING_VERSION": release.version,
+    }
     rendered_files = [
         *render_files(
             base_path=layout.root,

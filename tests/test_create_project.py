@@ -10,7 +10,7 @@ from tooling.codegen import render as render_mod
 from tooling.codegen.create_module import create_module
 from tooling.codegen.create_project import create_project
 from tooling.codegen.project_structure import MODULES_FILES, PACKAGE_FILES, ROOT_FILES
-from tooling.codegen.tooling_source import tooling_source
+from tooling.codegen.tooling_release import tooling_release
 from tooling.project_layout import ProjectLayout, resolve_project_layout
 from tooling.types.result import is_error, is_ok, unwrap_ok
 
@@ -71,29 +71,48 @@ def test_all_templates_receive_package_name(
 
     templates = {f.template for f in (*ROOT_FILES, *PACKAGE_FILES, *MODULES_FILES)}
     assert render_calls.keys() == templates
-    expected = {"PACKAGE_NAME": package_name, "TOOLING_SOURCE": tooling_source()}
+    release = tooling_release()
+    expected = {
+        "PACKAGE_NAME": package_name,
+        "TOOLING_REPOSITORY": release.repository,
+        "TOOLING_VERSION": release.version,
+    }
     assert all(v == expected for v in render_calls.values())
+
+
+def _make_variable(root: Path, tmp_path: Path, name: str) -> str:
+    # Ask make for the value it actually sees, rather than matching the
+    # Makefile's text: make cuts a line at an unescaped #, so the text can be
+    # right while the value is broken. A second makefile adds a target that
+    # prints it (--eval would be simpler, but macOS's make 3.81 lacks it).
+    printer = tmp_path / "print.mk"
+    printer.write_text(f"print-variable:\n\t@:$(info $({name}))\n")
+    return subprocess.run(
+        ["make", "-s", "-f", "Makefile", "-f", str(printer), "print-variable"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.removesuffix("\n")
 
 
 def test_makefile_pins_this_release_of_tooling(tmp_path: Path, package_name: str) -> None:
     root = tmp_path / "project_dir"
     assert is_ok(create_project(root, package_name))
 
-    # Ask make for the value it actually sees, rather than matching the
-    # Makefile's text: make cuts a line at an unescaped #, so the text can be
-    # right while the value is broken. A second makefile adds a target that
-    # prints it (--eval would be simpler, but macOS's make 3.81 lacks it).
-    printer = tmp_path / "print.mk"
-    printer.write_text("print-tooling:\n\t@:$(info $(TOOLING))\n")
-    out = subprocess.run(
-        ["make", "-s", "-f", "Makefile", "-f", str(printer), "print-tooling"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    release = tooling_release()
+    assert _make_variable(root, tmp_path, "TOOLING_VERSION") == release.version
+    assert _make_variable(root, tmp_path, "TOOLING") == f"uvx --from '{release.source}'"
 
-    assert out == f"uvx --from '{tooling_source()}'\n"
+
+def test_reports_written_paths_relative_to_project_root(
+    tmp_path: Path, package_name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert is_ok(create_project(tmp_path / "project_dir", package_name))
+
+    out = capsys.readouterr().out
+    assert "Writing to pyproject.toml\n" in out
+    assert f"Writing to src/{package_name}/modules/__init__.py\n" in out
 
 
 def test_modules_can_be_created_in_generated_project(tmp_path: Path, package_name: str) -> None:

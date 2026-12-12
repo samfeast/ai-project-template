@@ -37,7 +37,8 @@ isolated environment of its own.
 
 In the commands below, replace `vX.Y.Z` with a release. Releases before
 v0.0.4 don't work: if your project was created with one, change the version
-in its Makefile's `TOOLING` line to a later release. To list the releases, see the repository's
+in its Makefile's `TOOLING` line to a later release (in projects created since,
+it's the `TOOLING_VERSION` line). To list the releases, see the repository's
 [tags](https://github.com/samfeast/ai-project-template/tags) or run:
 
 ```bash
@@ -80,8 +81,8 @@ my_proj/
 ```
 
 The Makefile pins the release of the template it was created with (the
-`TOOLING` line), which also fixes the versions of ruff and ty, so every
-machine runs the same checks. To upgrade, change the version in that line.
+`TOOLING_VERSION` line at its top), which also fixes the versions of ruff and
+ty, so every machine runs the same checks. To upgrade, change that line.
 
 No CI configuration is generated, since that depends on where you host the
 repository. To add CI, have a pipeline install [uv](https://docs.astral.sh/uv/)
@@ -90,7 +91,7 @@ and run `make check`: the same checks as the pre-commit hook.
 ### Creating a module
 
 From inside the project, using the release your Makefile pins (its
-`TOOLING` line; running `make` on its own prints the exact command):
+`TOOLING_VERSION` line; running `make` on its own prints the exact command):
 
 ```bash
 uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z' \
@@ -277,7 +278,8 @@ Enabled once per clone with `git config core.hooksPath .githooks`:
   `src/tooling/codegen/templates/module/` or `.../project/`, and a
   `TemplateFile` entry in `codegen/module_structure.py` or
   `codegen/project_structure.py`. Module templates receive `PACKAGE_NAME` and
-  `MODULE_NAME`, project templates `PACKAGE_NAME` and `TOOLING_SOURCE`, plus
+  `MODULE_NAME`, project templates `PACKAGE_NAME`, `TOOLING_REPOSITORY` and
+  `TOOLING_VERSION`, plus
   any variables set on the `TemplateFile`.
 - **Locating anything in a project:** go through `ProjectLayout`
   (`src/tooling/project_layout.py`), the single place that knows a

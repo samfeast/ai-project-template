@@ -32,4 +32,4 @@ def create_module(layout: ProjectLayout, module_name: str) -> Result[None, Error
     except FileExistsError as e:
         return Error(error_message=f"Refusing to overwrite existing path: {e.filename}")
 
-    return write_files(files=rendered_files, display_root=layout.modules_path)
+    return write_files(files=rendered_files, display_root=layout.root)

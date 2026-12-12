@@ -101,3 +101,14 @@ def test_file_variables_are_merged_with_shared_variables(
         "module/api.py.j2": {"PACKAGE_NAME": package_name, "MODULE_NAME": "billing", "EXTRA": "x"},
         "module/module_init.py.j2": {"PACKAGE_NAME": package_name, "MODULE_NAME": "billing"},
     }
+
+
+def test_reports_written_paths_relative_to_project_root(
+    layout: ProjectLayout, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert is_ok(create_module(layout, "billing"))
+
+    module = f"src/{layout.package_name}/modules/billing"
+    out = capsys.readouterr().out
+    assert f"Writing to {module}/api.py\n" in out
+    assert f"Writing to {module}/tests/__init__.py\n" in out

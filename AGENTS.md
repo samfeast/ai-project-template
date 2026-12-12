@@ -99,10 +99,12 @@ tooling's.**
   Projects assume git but not a git host, so no CI config is generated: a
   user's pipeline only needs uv and `make check`.
 - **A project reaches tooling only through the `TOOLING` variable** in its
-  generated `Makefile`: `uvx --from '<TOOLING_SOURCE>'`, pinning the release
-  it was created with. `TOOLING_SOURCE` is built by `tooling_source()`
-  (`codegen/tooling_source.py`) from the installed package's version and
-  `[project.urls] Repository`, so `pyproject.toml` is their single
+  generated `Makefile`: `uvx --from 'git+<TOOLING_REPOSITORY>@v$(TOOLING_VERSION)'`,
+  pinning the release it was created with. `TOOLING_VERSION` is a variable
+  of its own at the top of the Makefile, so upgrading means changing one
+  obvious line. Both values come from `tooling_release()`
+  (`codegen/tooling_release.py`), which reads the installed package's version
+  and `[project.urls] Repository`, so `pyproject.toml` is their single
   source. ruff and ty run as `$(TOOLING) python -m ruff` / `python -m ty`:
   they're dependencies of the package, and uvx warns when running a
   dependency's executable directly. Don't add other references to where
@@ -258,7 +260,7 @@ scripts/release <major|minor|patch|X.Y.Z>   # bump version, commit, tag, push
 
 A release is a git tag `v<version>` on this repo; there is no package index.
 Generated projects install it with `uvx --from
-'git+<repo>@v<version>'`, built by `tooling_source()` from `pyproject.toml`'s
+'git+<repo>@v<version>'`, built from `tooling_release()`, i.e. from `pyproject.toml`'s
 `version`, so **the tag and the version must always match**. v0.0.3 was
 tagged by hand without bumping the version: its projects pin v0.0.2, which
 can't be installed. That's why releases go through a script.
