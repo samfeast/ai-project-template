@@ -1,6 +1,6 @@
 [project]
 name = "ai-project-template"
-version = "0.0.4"
+version = "0.0.5"
 description = "Create and check Python projects built from modules with enforced boundaries"
 readme = "README.md"
 authors = [
