@@ -40,6 +40,7 @@ def test_generates_project(tmp_path: Path, package_name: str) -> None:
         "README.md",
         ".python-version",
         ".tooling/pyproject.toml",
+        ".tooling/.python-version",
         "tooling",
         ".gitignore",
         "Makefile",
@@ -116,6 +117,16 @@ def test_tooling_environment_pins_this_release(tmp_path: Path, package_name: str
     ]
     # Only an environment to run tooling in, never a package of the project's
     assert pyproject["tool"]["uv"]["package"] is False
+
+
+def test_tooling_runs_on_the_python_it_is_developed_on(tmp_path: Path, package_name: str) -> None:
+    # Tooling's tests run on this repo's .python-version, so every project
+    # runs tooling on it too, whatever Python the project itself uses
+    root = tmp_path / "project_dir"
+    assert is_ok(create_project(root, package_name))
+
+    repo_python = (Path(__file__).resolve().parents[1] / ".python-version").read_text()
+    assert (root / ".tooling" / ".python-version").read_text() == repo_python
 
 
 def test_makefile_runs_tooling_in_its_own_environment(tmp_path: Path, package_name: str) -> None:

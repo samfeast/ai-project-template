@@ -74,7 +74,8 @@ my_proj/
 ├── pyproject.toml, uv.lock, .python-version
 ├── .tooling/                 # tooling's environment, separate from the project's
 │   ├── pyproject.toml        # the release of the template this project uses
-│   └── uv.lock               # its exact commit, and the versions of ruff and ty
+│   ├── uv.lock               # its exact commit, and its dependencies' versions
+│   └── .python-version       # the Python tooling runs on (not the project's)
 ├── tooling                   # runs that release's CLI: ./tooling --help
 ├── Makefile                  # checks and actions: make check, make run...
 ├── ruff.toml, ty.toml        # lint and type-check config
@@ -91,7 +92,11 @@ my_proj/
 
 `.tooling/pyproject.toml` pins the release of the template the project was
 created with, and `.tooling/uv.lock` locks its exact commit and the versions
-of ruff and ty, so every machine runs the same checks. Both the Makefile and
+of its dependencies, ruff and ty included, so every machine runs the same
+checks. `.tooling/.python-version` is the Python tooling runs on. It's
+independent of the project's: your code runs on the Python in the project's
+`.python-version`, and ruff and ty check it for the version set in `ruff.toml`
+and `ty.toml`. Both the Makefile and
 `./tooling` run tooling from there, in `.tooling/.venv`. That's an
 environment of its own, so the project's code can't import tooling or its
 dependencies by accident.
@@ -227,7 +232,7 @@ import package is still `tooling`.
 | Adding... | Command |
 |---|---|
 | a tool that runs project code (e.g. pytest plugins), for every project | add it to `templates/project/pyproject.toml.j2` |
-| a tool that reads/writes project code (linters, codegen) | `uv add <dep>` (pin exactly, see below) |
+| a tool that reads/writes project code (linters, codegen) | `uv add <dep>==<version>` (pin exactly, see below) |
 | a dev dependency for testing tooling itself | `uv add --dev <dep>` |
 
 ### Makefile, tooling CLI and `scripts/`
@@ -316,10 +321,14 @@ Enabled once per clone with `make setup` (which runs `git config core.hooksPath 
   project's layout. Never hardcode a package name in tooling code or
   templates; tooling's test fixtures run under both `example` and `my_proj` to
   catch it.
-- **Dependencies of tooling that projects run (ruff, ty, ...) are pinned
-  exactly** (`==`) in `pyproject.toml`. A released package is
-  installed without tooling's `uv.lock`, so a range would let two projects
-  on the same release get different versions.
+- **Every direct runtime dependency of tooling is pinned exactly** (`==`)
+  in `pyproject.toml`. A released package is installed without tooling's
+  `uv.lock`, so a range would let two projects on the same release get
+  different versions. Their own dependencies follow their ranges (e.g.
+  jinja2's markupsafe). `tests/test_pins.py` fails if a direct dependency
+  isn't pinned. Projects also run tooling on the Python in this repo's
+  `.python-version`, through `templates/project/tooling-python-version.j2`;
+  change both together (a test checks they match).
 
 `AGENTS.md` records the locked design decisions and the reasoning behind them;
 read it before changing anything structural.

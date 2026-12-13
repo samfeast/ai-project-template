@@ -139,11 +139,22 @@ tooling's.**
   where tooling comes from. The tests of the pin ask make for the variable's
   value and run the script against a stand-in `uv`, rather than matching the
   files' text, and check that `TOOLING` overrides both.
-- **Tooling's dependencies that projects run (ruff, ty, later the
-  architecture linter's) are pinned exactly (`==`)** in
-  `pyproject.toml`. A release is installed without tooling's
-  `uv.lock` (each project locks its own), so a range would let two projects
-  on the same release get different versions and different check results.
+- **A release fixes what tooling runs with: every direct runtime dependency
+  of tooling is pinned exactly (`==`)** in
+  `pyproject.toml`, and projects run tooling on the Python in tooling's
+  `.python-version` (generated as `.tooling/.python-version` from
+  `templates/project/tooling-python-version.j2`). A release is installed
+  without tooling's `uv.lock` (each project locks its own), so a range would
+  let two projects on the same release get different versions, and so
+  different checks and generated code. Ranges usually avoid conflicts with
+  other packages, but tooling always runs alone in `.tooling/`, so there are
+  none. Transitive dependencies are deliberately not pinned: they follow
+  their parents' ranges, which are those packages' promise of compatibility
+  (and each project's `.tooling/uv.lock` still fixes them for that project).
+  `tests/test_pins.py` checks the pins, and a test of `create-project` checks
+  the Python against `.python-version`. This is only tooling's Python: the
+  project's code runs on its own (its `.python-version`), and ruff and ty
+  check it for the version set in its `ruff.toml` and `ty.toml`.
 - **The package is `ai-project-template`, the import package is
   `tooling`** (`[tool.uv.build-backend] module-name`). The command is also
   `ai-project-template`.

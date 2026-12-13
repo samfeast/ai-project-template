@@ -17,6 +17,10 @@ ROOT_FILES: tuple[TemplateFile, ...] = (
     TemplateFile(
         path=Path(".tooling/pyproject.toml"), template="project/tooling-pyproject.toml.j2"
     ),
+    # The Python tooling runs on, which is independent of the project's own
+    TemplateFile(
+        path=Path(".tooling/.python-version"), template="project/tooling-python-version.j2"
+    ),
     TemplateFile(path=Path("tooling"), template="project/tooling.j2", executable=True),
     TemplateFile(path=Path(".gitignore"), template="project/gitignore.j2"),
     TemplateFile(path=Path("Makefile"), template="project/Makefile.j2"),

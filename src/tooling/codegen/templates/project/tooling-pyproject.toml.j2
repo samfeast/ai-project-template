@@ -2,7 +2,9 @@
 # also fixes the versions of ruff and ty. It gets an environment of its own,
 # .tooling/.venv, separate from the project's .venv, so the project's code
 # can't import tooling or its dependencies. uv.lock (commit it) pins the
-# release's exact commit and every dependency's version.
+# release's exact commit and every dependency's version, and .python-version
+# the Python it runs on. That's tooling's Python, not the project's: ruff and
+# ty check the code for the version set in ruff.toml and ty.toml.
 #
 # `make` and ./tooling run it, and only need the network the first time (to
 # fetch it) or after it changes. To upgrade, change the version in the tag
