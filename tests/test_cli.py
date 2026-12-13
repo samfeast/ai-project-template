@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from tooling.cli.main import _report_error, main
+from tooling.codegen.tooling_release import tooling_release
 from tooling.types.result import Error
 
 
@@ -48,7 +49,38 @@ def test_discovered_root_must_be_a_project(
     (nested / "pyproject.toml").write_text('[project]\nname = "my-proj-tooling"\n')
     monkeypatch.chdir(nested)
     assert main(["create-module", "--name", "billing"]) == 1
-    assert str(nested / "pyproject.toml") in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "Not a project root (Invalid package name 'my-proj-tooling'" in err
+    assert f"): {nested}. It's the nearest directory with a pyproject.toml" in err
+    assert "pass --project-root" in err
+
+
+def test_discovered_non_project_suggests_project_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # e.g. running the CLI from tooling's own repository, whose pyproject.toml
+    # isn't a project's: the error says which directory was taken as the root
+    # and how to name another, rather than only what's wrong with it
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "tool"\n\n[tool.uv.build-backend]\nmodule-name = "tool"\n'
+    )
+    (tmp_path / "src").mkdir()
+    monkeypatch.chdir(tmp_path / "src")
+    assert main(["create-module", "--name", "billing"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("ai-project-template: error: Not a project root (")
+    assert f"from {tmp_path / 'src'} upwards" in err
+    assert "pass --project-root" in err
+
+
+def test_explicit_non_project_has_no_discovery_hint(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "pyproject.toml").write_text("[project]\n")
+    assert main(["--project-root", str(tmp_path), "create-module", "--name", "billing"]) == 1
+    err = capsys.readouterr().err
+    assert "Not a project root (Missing [project] name" in err
+    assert "nearest" not in err
 
 
 def test_outside_any_project_fails(
@@ -91,3 +123,10 @@ def test_error_metadata_is_reported(capsys: pytest.CaptureFixture[str]) -> None:
 
     assert _report_error(CodedError(error_message="boom", error_code="E001")) == 1
     assert capsys.readouterr().err == "ai-project-template: error: boom (error_code='E001')\n"
+
+
+def test_version_is_the_release(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"ai-project-template {tooling_release().version}\n"

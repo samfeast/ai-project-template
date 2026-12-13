@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import cast
 
 from tooling.cli import create_module_command, create_project_command
+from tooling.codegen.tooling_release import tooling_release
 from tooling.types.result import Error, Result, is_error
 
 # Commands receive the raw --project-root, None if it wasn't given: those that
@@ -18,6 +19,10 @@ PROG = "ai-project-template"
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=PROG)
+    # In a project, `./tooling --version` is the release it pins
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {tooling_release().version}"
+    )
     parser.add_argument(
         "--project-root",
         type=Path,

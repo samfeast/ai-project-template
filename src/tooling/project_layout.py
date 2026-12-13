@@ -55,7 +55,17 @@ def discover_project_layout(start: Path) -> Result[ProjectLayout, ValidationErro
     start = start.resolve()
     for directory in (start, *start.parents):
         if (directory / "pyproject.toml").is_file():
-            return resolve_project_layout(directory)
+            res = resolve_project_layout(directory)
+            if is_error(res):
+                # Say where the root came from: run from a directory that has a
+                # pyproject.toml of its own (e.g. tooling's repository), the
+                # reason alone reads as if a project were broken
+                return ValidationError(
+                    error_message=f"{res.error_message}. It's the nearest directory with a "
+                    f"pyproject.toml, from {start} upwards: run this from inside a project, "
+                    "or pass --project-root"
+                )
+            return res
 
     return ValidationError(
         error_message=f"Not inside a project (no pyproject.toml in {start} or any "
@@ -70,15 +80,20 @@ def resolve_project_layout(project_root: Path) -> Result[ProjectLayout, Validati
     if not pyproject_path.is_file():
         return ValidationError(error_message=f"Not a project root (no pyproject.toml): {root}")
 
+    # Every error names the root, so it's clear which directory was taken to be
+    # the project: the reason alone can read as if a project were broken
     try:
         pyproject = tomllib.loads(pyproject_path.read_text())
     except tomllib.TOMLDecodeError as e:
-        return ValidationError(error_message=f"Invalid TOML in {pyproject_path}: {e}")
+        return ValidationError(
+            error_message=f"Not a project root (invalid TOML in pyproject.toml: {e}): {root}"
+        )
 
     package_name_res = _package_name_from_pyproject(pyproject)
     if is_error(package_name_res):
         return ValidationError(
-            error_message=f"{package_name_res.error_message} (in {pyproject_path})"
+            error_message=f"Not a project root ({package_name_res.error_message}, "
+            f"in pyproject.toml): {root}"
         )
 
     layout = ProjectLayout(root=root, package_name=unwrap_ok(package_name_res))

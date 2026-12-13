@@ -101,7 +101,8 @@ and `ty.toml`. Both the Makefile and
 environment of its own, so the project's code can't import tooling or its
 dependencies by accident.
 
-To upgrade, change the version in the tag in `.tooling/pyproject.toml`
+`./tooling --version` shows the release a project uses. To upgrade, change
+the version in the tag in `.tooling/pyproject.toml`
 (`...@vX.Y.Z`). The next `make` or `./tooling` command fetches the new
 release and updates `.tooling/uv.lock`. Only the checks and the CLI are
 upgraded: files the project was generated with, like the Makefile, are not.

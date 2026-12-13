@@ -33,14 +33,14 @@ def test_rejects_invalid_toml(project_root: Path) -> None:
     (project_root / "pyproject.toml").write_text("[project\n")
     res = resolve_project_layout(project_root)
     assert is_error(res)
-    assert "Invalid TOML" in res.error_message
+    assert "invalid TOML in pyproject.toml" in res.error_message
 
 
 def test_rejects_pyproject_without_package_name(project_root: Path) -> None:
     (project_root / "pyproject.toml").write_text("[project]\n")
     res = resolve_project_layout(project_root)
     assert is_error(res)
-    assert "Missing [project] name" in res.error_message
+    assert res.error_message.startswith("Not a project root (Missing [project] name")
     assert "pyproject.toml" in res.error_message
 
 
