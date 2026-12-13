@@ -330,16 +330,25 @@ def test_creates_missing_parent_directories(tmp_path: Path, package_name: str) -
 
 def test_create_project_via_cli(tmp_path: Path, package_name: str) -> None:
     root = tmp_path / "project_dir"
-    assert main(["--project-root", str(root), "create-project", "--name", package_name]) == 0
+    assert main(["create-project", str(root), "--name", package_name]) == 0
     assert (root / "src" / package_name / "main.py").is_file()
 
 
-def test_cli_name_defaults_to_directory_name(tmp_path: Path) -> None:
-    root = tmp_path / "my_proj"
-    assert main(["--project-root", str(root), "create-project"]) == 0
-    assert (root / "src" / "my_proj" / "main.py").is_file()
+def test_cli_path_is_relative_to_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["create-project", "my_proj"]) == 0
+    assert (tmp_path / "my_proj" / "src" / "my_proj" / "main.py").is_file()
+
+
+def test_cli_rejects_project_root(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = tmp_path / "project_dir"
+    assert main(["--project-root", str(tmp_path), "create-project", str(root)]) == 1
+    assert "create-project <path>" in capsys.readouterr().err
+    assert not root.exists()
 
 
 def test_cli_reports_existing_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["--project-root", str(tmp_path), "create-project", "--name", "x"]) == 1
+    assert main(["create-project", str(tmp_path), "--name", "x"]) == 1
     assert "Refusing to overwrite" in capsys.readouterr().err

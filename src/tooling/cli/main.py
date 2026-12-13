@@ -7,10 +7,11 @@ from typing import cast
 from tooling.cli import create_module_command, create_project_command
 from tooling.types.result import Error, Result, is_error
 
-# Commands receive the raw --project-root: those that work on an existing
-# project resolve (and so validate) it with resolve_project_layout themselves,
-# since create-project runs before there is anything to resolve
-type CommandFunc = Callable[[argparse.Namespace, Path], Result[None, Error]]
+# Commands receive the raw --project-root, None if it wasn't given: those that
+# work on an existing project get (and so validate) it with
+# cli.utils.project_layout, which discovers it when it's None. create-project
+# makes the project, so it takes its path as an argument instead.
+type CommandFunc = Callable[[argparse.Namespace, Path | None], Result[None, Error]]
 
 PROG = "ai-project-template"
 
@@ -20,9 +21,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--project-root",
         type=Path,
-        default=Path(),
+        default=None,
         help="path to the project: the directory containing its pyproject.toml "
-        "(default: the current directory)",
+        "(default: the nearest one, from the current directory upwards)",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -32,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     func = cast("CommandFunc", args.func)
-    res = func(args, cast("Path", args.project_root))
+    res = func(args, cast("Path | None", args.project_root))
     if is_error(res):
         return _report_error(res)
 

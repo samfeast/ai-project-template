@@ -48,7 +48,7 @@ git ls-remote --tags https://github.com/samfeast/ai-project-template
 
 ```bash
 uvx --from 'git+https://github.com/samfeast/ai-project-template@vX.Y.Z' \
-    ai-project-template --project-root my_proj create-project
+    ai-project-template create-project my_proj
 cd my_proj
 make check
 ```
@@ -217,8 +217,8 @@ project has its own `pyproject.toml`, `uv.lock`, `.venv` and
 So pytest is a dev dependency of each project, while ruff, ty and jinja2 are
 tooling dependencies. Tooling treats projects as files on disk: it never
 imports or installs a project's package. It doesn't assume where a project is
-(the project root is passed with `--project-root`, defaulting to the current
-directory), and it doesn't hardcode package names: it reads them from each
+(the project root is passed with `--project-root`, or discovered from the
+current directory upwards, as uv and ruff do), and it doesn't hardcode package names: it reads them from each
 project's `pyproject.toml`, the same way the build backend does.
 
 The package is called `ai-project-template` (so is its command), but its
@@ -262,12 +262,13 @@ From the repo root:
 make check                # lint, typecheck and test the tooling
 make check VERBOSE=1      # the same, showing each check's full output
 make format               # ruff autofix + format
-uv run ai-project-template --project-root <project> --help
+uv run ai-project-template --help
+uv run ai-project-template create-project <path>   # a project, from your working copy
 scripts/release patch     # make a release (see Releasing below)
 ```
 
 To try a generated project by hand, create one in a scratch directory with
-the command above. It pins the latest release, not your working copy, so set
+`create-project`. It pins the latest release, not your working copy, so set
 `TOOLING` to run your working copy instead; both the Makefile and `./tooling`
 use it:
 
@@ -294,8 +295,9 @@ Enabled once per clone with `make setup` (which runs `git config core.hooksPath 
 
 - **A new CLI command:** add `src/tooling/cli/<name>_command.py` with a
   `register(subparsers)` function (see `create_module_command.py`), and register
-  it in `cli/main.py`. Commands receive the `--project-root` path; ones that
-  work on an existing project validate it with `resolve_project_layout`. They
+  it in `cli/main.py`. Commands receive the `--project-root` path (`None`
+  if not given); ones that work on an existing project get it with
+  `cli.utils.project_layout`, which validates it or discovers the project. They
   return a `Result`, and returned `Error`s are reported by the CLI without a
   traceback.
 - **A new check:** add a target using the `step` macro to
@@ -365,7 +367,7 @@ prints the commands to push them later or to undo them.
 
 ```bash
 uvx --from 'git+https://github.com/samfeast/ai-project-template@v<version>' \
-    ai-project-template --project-root scratch_proj create-project
+    ai-project-template create-project scratch_proj
 cd scratch_proj && make check
 ```
 

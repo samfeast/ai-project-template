@@ -1,14 +1,13 @@
 import argparse
 from pathlib import Path
 
-from tooling.cli.utils import SubparserRegistry
+from tooling.cli.utils import SubparserRegistry, project_layout
 from tooling.codegen.create_module import create_module
-from tooling.project_layout import resolve_project_layout
 from tooling.types.result import Error, Result, is_error, unwrap_ok
 
 
-def _execute(args: argparse.Namespace, project_root: Path) -> Result[None, Error]:
-    layout_res = resolve_project_layout(project_root)
+def _execute(args: argparse.Namespace, project_root: Path | None) -> Result[None, Error]:
+    layout_res = project_layout(project_root)
     if is_error(layout_res):
         return layout_res
 

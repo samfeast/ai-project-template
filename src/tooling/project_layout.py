@@ -45,6 +45,24 @@ class ProjectLayout:
         return Ok(names)
 
 
+def discover_project_layout(start: Path) -> Result[ProjectLayout, ValidationError]:
+    """The project containing start, as uv and ruff find theirs.
+
+    That's the nearest directory, from start upwards, with a pyproject.toml.
+    Like an explicit project root, it must then be a valid project: a nearer
+    pyproject.toml (e.g. .tooling's) isn't skipped in favour of one further up.
+    """
+    start = start.resolve()
+    for directory in (start, *start.parents):
+        if (directory / "pyproject.toml").is_file():
+            return resolve_project_layout(directory)
+
+    return ValidationError(
+        error_message=f"Not inside a project (no pyproject.toml in {start} or any "
+        "directory above it): run this from inside one, or pass --project-root"
+    )
+
+
 def resolve_project_layout(project_root: Path) -> Result[ProjectLayout, ValidationError]:
     root = project_root.resolve()
 

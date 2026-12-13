@@ -152,9 +152,14 @@ tooling's.**
   package, because that would drag the project's runtime deps into tooling's
   env.
 - **Tooling never assumes where a project is.** The project root (the
-  directory holding the project's `pyproject.toml`) is always passed in via
-  the global `--project-root` option (default: the current directory); there
-  are no paths relative to tooling's own source. Everything inside a project is located via
+  directory holding the project's `pyproject.toml`) is the global
+  `--project-root` option, taken exactly as given. Without it, the root is
+  discovered as uv and ruff discover theirs: the nearest directory, from the
+  current one upwards, with a `pyproject.toml`
+  (`discover_project_layout`). The nearest one decides even if it isn't a
+  valid project (e.g. `.tooling/`'s): discovery never skips it to search
+  further up. `./tooling` always passes its own directory, and Make targets
+  pass `--project-root .`. There are no paths relative to tooling's own source. Everything inside a project is located via
   `ProjectLayout` (`src/tooling/project_layout.py`), the single place
   that knows a project's internal layout.
 - **Tooling never assumes a project's package name either.**
@@ -229,9 +234,11 @@ the first two; `scripts/` is for maintaining this repo.
     implemented as a tooling CLI command and called from Make as one more
     check target (`--project-root .`), exactly like ruff or ty. That's
     orchestration, not duplication.
-  - Commands receive the raw `--project-root`; those that operate on an
-    existing project validate it with `resolve_project_layout` themselves
-    (`create-project` runs before there is anything to validate).
+  - Commands receive the raw `--project-root` (`None` if not given); those
+    that operate on an existing project get it with `cli.utils.project_layout`,
+    which validates it, or discovers the project if it's `None`.
+    `create-project` makes the project, so it takes the new project's path as
+    an argument and rejects `--project-root`.
 - **`scripts/`: maintaining this repo itself.** Operations on the template
   repo (today: `scripts/release`), never on a project. Scripts aren't part of
   the package, so they never ship to users, and no Make target or CLI command
@@ -268,12 +275,14 @@ tooling's.
 Working with the source (tooling CLI):
 
 ```bash
-uv run ai-project-template --project-root <project> --help
-uv run ai-project-template --project-root <project> create-project [--name <package>]
+uv run ai-project-template --help
+uv run ai-project-template create-project <path> [--name <package>]
 uv run ai-project-template --project-root <project> create-module --name <name>
 ```
 
 `--project-root` is a global option, so it goes **before** the subcommand.
+Without it, commands work on the project containing the current directory
+(so from this repo, which is tooling's own project, pass it).
 
 Package and module names must be lowercase snake_case
 (`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, not a Python keyword). `create-project`
