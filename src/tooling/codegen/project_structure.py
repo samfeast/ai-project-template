@@ -6,15 +6,17 @@ from tooling.codegen.render import TemplateFile
 # relative to, so the layout itself (src/<package>/modules) is only ever
 # defined by ProjectLayout. All are rendered with:
 #   PACKAGE_NAME: the project's import package, e.g. "example"
-#   TOOLING_REPOSITORY: the repository tooling's releases are tagged on
-#   TOOLING_VERSION: this release of tooling, e.g. "1.2.3" (its tag is v1.2.3)
+#   TOOLING_SOURCE: the uv requirement source of this release of tooling,
+#     e.g. "git+https://github.com/owner/repo@v1.2.3"
 
 # Relative to ProjectLayout.root
 ROOT_FILES: tuple[TemplateFile, ...] = (
     TemplateFile(path=Path("pyproject.toml"), template="project/pyproject.toml.j2"),
     TemplateFile(path=Path("README.md"), template="project/README.md.j2"),
     TemplateFile(path=Path(".python-version"), template="project/python-version.j2"),
-    TemplateFile(path=Path(".tooling-version"), template="project/tooling-version.j2"),
+    TemplateFile(
+        path=Path(".tooling/pyproject.toml"), template="project/tooling-pyproject.toml.j2"
+    ),
     TemplateFile(path=Path("tooling"), template="project/tooling.j2", executable=True),
     TemplateFile(path=Path(".gitignore"), template="project/gitignore.j2"),
     TemplateFile(path=Path("Makefile"), template="project/Makefile.j2"),

@@ -1,0 +1,20 @@
+# This project's tooling: the release of ai-project-template it uses, which
+# also fixes the versions of ruff and ty. It gets an environment of its own,
+# .tooling/.venv, separate from the project's .venv, so the project's code
+# can't import tooling or its dependencies. uv.lock (commit it) pins the
+# release's exact commit and every dependency's version.
+#
+# `make` and ./tooling run it, and only need the network the first time (to
+# fetch it) or after it changes. To upgrade, change the version in the tag
+# below (v<version>): the next `make` or ./tooling command fetches it.
+[project]
+name = "{{ PACKAGE_NAME }}-tooling"
+version = "0"
+requires-python = ">=3.14"
+dependencies = [
+    "ai-project-template @ {{ TOOLING_SOURCE }}",
+]
+
+# Only an environment to run tooling in: there's nothing here to build
+[tool.uv]
+package = false

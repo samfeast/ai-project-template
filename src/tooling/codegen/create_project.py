@@ -34,11 +34,9 @@ def create_project(project_root: Path, package_name: str | None) -> Result[None,
 
     layout = ProjectLayout(root=root, package_name=package_name)
 
-    release = tooling_release()
     variables = {
         "PACKAGE_NAME": package_name,
-        "TOOLING_REPOSITORY": release.repository,
-        "TOOLING_VERSION": release.version,
+        "TOOLING_SOURCE": tooling_release().source,
     }
     rendered_files = [
         *render_files(

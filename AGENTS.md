@@ -77,7 +77,8 @@ The repo **is tooling**: the `ai-project-template` package, with its
 `pyproject.toml` at the repo root (code in `src/tooling/`, tests in
 `tests/`). There is no committed example project: projects are generated on
 demand, outside this repo. Users don't clone this repo: they run a release of
-tooling with `uvx` to create projects in repositories of their own.
+tooling with `uvx` to create projects in repositories of their own, and each
+project then installs that release into its own `.tooling/` environment.
 Projects are what get built and shipped; tooling is bespoke tooling that
 operates on them. Tooling and a project never share an environment. A uv
 workspace was tried and rejected: one shared venv lets project code import
@@ -95,7 +96,7 @@ tooling's.**
 - **Projects are self-contained**: everything a project needs to be
   developed and checked is generated into it, so it lives in its own git
   repository. A generated project includes its `Makefile`, `ruff.toml`,
-  `ty.toml`, `.gitignore`, `.tooling-version`, `tooling` script and
+  `ty.toml`, `.gitignore`, `.tooling/pyproject.toml`, `tooling` script and
   `.githooks/pre-commit` (runs `make check`).
   Projects assume git but not a git host, so no CI config is generated: a
   user's pipeline only needs uv and `make check`.
@@ -106,32 +107,43 @@ tooling's.**
   repository). git doesn't copy `core.hooksPath` into clones, so every
   Makefile (projects' and tooling's) has `make setup` to set it once per
   clone. Tooling never makes commits.
-- **A project pins its release of tooling in `.tooling-version`** (just the
-  version, like `.python-version`), and reaches tooling only through two
-  generated files that both read it:
-  - the `Makefile`'s `TOOLING` variable,
-    `uvx --from 'git+<TOOLING_REPOSITORY>@v$(TOOLING_VERSION)'`, for checks;
+- **A project installs its release of tooling into `.tooling/`, an
+  environment of its own**: a uv project with no package
+  (`[tool.uv] package = false`) whose one dependency is
+  `ai-project-template @ git+<repository>@v<version>`. Its `uv.lock`
+  (committed) pins the tag's commit and every transitive version; its
+  `.venv` is separate from the project's, so the invariant above still holds.
+  Projects must work **offline after their first sync**: the network is used
+  only to create a project, on the first `make check` of a clone, and to
+  upgrade. That's why it isn't `uvx --from git+...@<tag>`, which re-fetches
+  the tag on every call (and fails offline). It isn't a dev dependency of the
+  project either: that would put tooling in the project's venv, the setup
+  the uv workspace was rejected for.
+  The project reaches tooling only through two generated files:
+  - the `Makefile`'s `TOOLING` variable, `uv run --project .tooling`, for
+    checks;
   - the `./tooling` script, the project's way to run the CLI: a pure
-    pass-through (`uvx --from ... ai-project-template --project-root
-    <project> "$@"`) that knows no commands, so it can't drift from the
-    CLI. Users never type `uvx --from` after creating a project, and the CLI
-    always runs at the project's pinned release.
+    pass-through (`uv run --project <project>/.tooling ai-project-template
+    --project-root <project> "$@"`) that knows no commands, so it can't drift
+    from the CLI.
 
-  Upgrading means changing the one line in `.tooling-version`. The
-  repository and version come from `tooling_release()`
-  (`codegen/tooling_release.py`), which reads the installed package's version
-  and `[project.urls] Repository`, so `pyproject.toml` is their single
-  source. ruff and ty run as `$(TOOLING) python -m ruff` / `python -m ty`:
-  they're dependencies of the package, and uvx warns when running a
-  dependency's executable directly. Don't add other references to where
-  tooling comes from. The tests of the pin ask make for the variable's value
-  and run the script against a stand-in `uvx`, rather than matching the
-  files' text, and check that changing `.tooling-version` changes both.
+  Both honour a `TOOLING` environment variable (`?=` in the Makefile), the
+  one way to run a project against a working copy of tooling. Upgrading
+  means changing the tag in `.tooling/pyproject.toml`: `uv run` re-locks
+  and fetches it on the next command. The tag comes from
+  `tooling_release().source` (`codegen/tooling_release.py`), which reads the
+  installed package's version and `[project.urls] Repository`, so
+  `pyproject.toml` is their single source. ruff and ty run as
+  `$(TOOLING) python -m ruff` / `python -m ty`, since they're dependencies of
+  the package rather than tooling itself. Don't add other references to
+  where tooling comes from. The tests of the pin ask make for the variable's
+  value and run the script against a stand-in `uv`, rather than matching the
+  files' text, and check that `TOOLING` overrides both.
 - **Tooling's dependencies that projects run (ruff, ty, later the
   architecture linter's) are pinned exactly (`==`)** in
   `pyproject.toml`. A release is installed without tooling's
-  `uv.lock`, so a range would let two projects on the same release get
-  different versions and different check results.
+  `uv.lock` (each project locks its own), so a range would let two projects
+  on the same release get different versions and different check results.
 - **The package is `ai-project-template`, the import package is
   `tooling`** (`[tool.uv.build-backend] module-name`). The command is also
   `ai-project-template`.
@@ -245,11 +257,13 @@ make setup                    # enable the git hooks (once per clone)
 ```
 
 To try a generated project by hand, create it outside the repo (or in a
-scratch directory). Its Makefile pins a released version of tooling, which
-doesn't exist yet for the version being developed, so run its targets with
-`TOOLING='uv run --project <path to this repo>'` to use the working copy.
-Its `./tooling` always runs the pinned release: run CLI commands with the
-`uv run ai-project-template ...` commands below instead.
+scratch directory). It pins the last release, not the working copy, so
+`export TOOLING='uv run --project <path to this repo>'` there: both its
+`make` targets and its `./tooling` then use the working copy.
+`tests/test_generated_project.py` does this automatically: it runs a
+generated project's own `make check` (and `./tooling create-module`) against
+the working copy, so a template that breaks a project's checks fails
+tooling's.
 
 Working with the source (tooling CLI):
 
@@ -279,8 +293,8 @@ scripts/release <major|minor|patch|X.Y.Z>   # bump version, commit, tag, push
 ## Releases
 
 A release is a git tag `v<version>` on this repo; there is no package index.
-Generated projects install it with `uvx --from
-'git+<repo>@v<version>'`, built from `tooling_release()`, i.e. from `pyproject.toml`'s
+Generated projects install it from `git+<repo>@v<version>` (in
+`.tooling/pyproject.toml`), built from `tooling_release()`, i.e. from `pyproject.toml`'s
 `version`, so **the tag and the version must always match**. v0.0.3 was
 tagged by hand without bumping the version: its projects pin v0.0.2, which
 can't be installed. That's why releases go through a script.

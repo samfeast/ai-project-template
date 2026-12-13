@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Runs the ai-project-template CLI at the release this project pins in
-# .tooling-version, on this project, from any directory inside it:
+# Runs the ai-project-template CLI on this project, from any directory inside
+# it, at the release pinned in .tooling/pyproject.toml:
 #   ./tooling --help
 #   ./tooling create-module --name billing
+#
+# Set TOOLING to run it another way, as for make: e.g. while developing
+# ai-project-template, TOOLING='uv run --project <path to its repository>'.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")" && pwd -P)
-version=$(<"$root/.tooling-version")
 
-exec uvx --from "git+{{ TOOLING_REPOSITORY }}@v$version" \
-    ai-project-template --project-root "$root" "$@"
+if [[ -n ${TOOLING:-} ]]; then
+    read -ra run <<<"$TOOLING"
+else
+    run=(uv run --project "$root/.tooling")
+fi
+
+exec "${run[@]}" ai-project-template --project-root "$root" "$@"

@@ -31,14 +31,13 @@ yet implemented. Until then those rules are documented in `AGENTS.md`.
 
 ## 1. Developing a project with the template
 
-You don't clone this repository: the CLI is released as git tags of it, and
-[`uvx`](https://docs.astral.sh/uv/guides/tools/) runs a release in an
-isolated environment of its own.
+You don't clone this repository: the CLI is released as git tags of it. You
+create a project with [`uvx`](https://docs.astral.sh/uv/guides/tools/), which
+runs a release without installing it. The project then installs that
+release into an environment of its own, `.tooling/`, so after its first
+`make check` everything works offline.
 
-In the commands below, replace `vX.Y.Z` with a release. Releases before
-v0.0.4 don't work: if your project was created with one, change the version
-in its Makefile's `TOOLING` line to a later release. (Projects created after
-v0.0.4 keep the version in `.tooling-version` instead.) To list the releases, see the repository's
+In the commands below, replace `vX.Y.Z` with a release. To list the releases, see the repository's
 [tags](https://github.com/samfeast/ai-project-template/tags) or run:
 
 ```bash
@@ -60,8 +59,11 @@ runs `git init` and enables the project's pre-commit hook, which runs `make
 check` before each commit. It skips both, with a note, if git isn't installed
 or `my_proj/` would be inside an existing git repository. The hook
 setting isn't copied when a repository is cloned, so run `make setup` once in
-every new clone. Projects assume git, but not a git host. The first
-`make` target creates the project's venv and `uv.lock`. To start over, delete
+every new clone. Projects assume git, but not a git host.
+
+The first `make check` needs the network: it creates the project's venv and
+`uv.lock`, and tooling's (in `.tooling/`). After that, `make` and
+`./tooling` work offline. Commit both `uv.lock` files. To start over, delete
 the directory and create it again (`create-project` refuses to touch a
 directory that already exists).
 
@@ -70,7 +72,9 @@ A generated project is complete on its own:
 ```
 my_proj/
 ├── pyproject.toml, uv.lock, .python-version
-├── .tooling-version          # the release of the template this project uses
+├── .tooling/                 # tooling's environment, separate from the project's
+│   ├── pyproject.toml        # the release of the template this project uses
+│   └── uv.lock               # its exact commit, and the versions of ruff and ty
 ├── tooling                   # runs that release's CLI: ./tooling --help
 ├── Makefile                  # checks and actions: make check, make run...
 ├── ruff.toml, ty.toml        # lint and type-check config
@@ -85,10 +89,22 @@ my_proj/
             └── tests/        # the module's unit tests
 ```
 
-`.tooling-version` pins the release of the template the project was created
-with. Both the Makefile and `./tooling` read it, and it also fixes the
-versions of ruff and ty, so every machine runs the same checks. To upgrade,
-change the version in that file.
+`.tooling/pyproject.toml` pins the release of the template the project was
+created with, and `.tooling/uv.lock` locks its exact commit and the versions
+of ruff and ty, so every machine runs the same checks. Both the Makefile and
+`./tooling` run tooling from there, in `.tooling/.venv`. That's an
+environment of its own, so the project's code can't import tooling or its
+dependencies by accident.
+
+To upgrade, change the version in the tag in `.tooling/pyproject.toml`
+(`...@vX.Y.Z`). The next `make` or `./tooling` command fetches the new
+release and updates `.tooling/uv.lock`. Only the checks and the CLI are
+upgraded: files the project was generated with, like the Makefile, are not.
+
+Projects created before v0.0.6 have a `.tooling-version` file and run tooling
+with `uvx`, which needs the network for every check. To move one to this
+setup, copy `.tooling/`, `tooling` and the Makefile's `TOOLING` line from a
+newly created project, and delete `.tooling-version`.
 
 No CI configuration is generated, since that depends on where you host the
 repository. To add CI, have a pipeline install [uv](https://docs.astral.sh/uv/)
@@ -102,9 +118,9 @@ Use the project's `./tooling` script, from anywhere inside the project:
 ./tooling create-module --name billing
 ```
 
-`./tooling` runs the CLI at the release in `.tooling-version` (with `uvx`, so
-nothing is installed), always on this project: it passes its own directory
-as `--project-root`. `./tooling --help` lists the commands.
+`./tooling` runs the CLI at the release pinned in `.tooling/`, always on this
+project: it passes its own directory as `--project-root`. `./tooling --help`
+lists the commands.
 
 This scaffolds `src/my_proj/modules/billing/` with its `__init__.py`,
 `api.py` and `tests/`. Package and module names are lowercase snake_case
@@ -251,12 +267,18 @@ scripts/release patch     # make a release (see Releasing below)
 ```
 
 To try a generated project by hand, create one in a scratch directory with
-the command above. Its Makefile pins a released version, which won't exist
-yet while you're working on the next one, so run its targets with
-`TOOLING='uv run --project <path to this repo>'` to use your working copy of
-tooling instead. `./tooling` always runs the pinned release, so run CLI
-commands with `uv run ai-project-template --project-root <project> ...`
-from this repo instead.
+the command above. It pins the latest release, not your working copy, so set
+`TOOLING` to run your working copy instead; both the Makefile and `./tooling`
+use it:
+
+```bash
+export TOOLING='uv run --project <path to this repo>'
+make check
+./tooling create-module --name billing
+```
+
+`tests/test_generated_project.py` does the same: it creates a project and a
+module, then runs the project's own `make check` with your working copy.
 
 ### The git hooks
 
@@ -284,8 +306,8 @@ Enabled once per clone with `make setup` (which runs `git config core.hooksPath 
   `src/tooling/codegen/templates/module/` or `.../project/`, and a
   `TemplateFile` entry in `codegen/module_structure.py` or
   `codegen/project_structure.py`. Module templates receive `PACKAGE_NAME` and
-  `MODULE_NAME`, project templates `PACKAGE_NAME`, `TOOLING_REPOSITORY` and
-  `TOOLING_VERSION`, plus
+  `MODULE_NAME`, project templates `PACKAGE_NAME` and `TOOLING_SOURCE` (the
+  uv source of this release, `git+<repository>@v<version>`), plus
   any variables set on the `TemplateFile`.
 - **Locating anything in a project:** go through `ProjectLayout`
   (`src/tooling/project_layout.py`), the single place that knows a
@@ -304,7 +326,8 @@ read it before changing anything structural.
 
 A release is a git tag `v<version>` on this repo; there's no package index.
 A generated project pins the release it was created with (in its
-`.tooling-version`), and that pin is built from the `version` in `pyproject.toml`. So **the version
+`.tooling/pyproject.toml`), and that pin is built from the `version` in
+`pyproject.toml`. So **the version
 and the tag must always change together**: never tag or edit the version by
 hand. `scripts/release` does both.
 

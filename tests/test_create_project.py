@@ -39,7 +39,7 @@ def test_generates_project(tmp_path: Path, package_name: str) -> None:
         "pyproject.toml",
         "README.md",
         ".python-version",
-        ".tooling-version",
+        ".tooling/pyproject.toml",
         "tooling",
         ".gitignore",
         "Makefile",
@@ -85,16 +85,11 @@ def test_all_templates_receive_package_name(
 
     templates = {f.template for f in (*ROOT_FILES, *PACKAGE_FILES, *MODULES_FILES)}
     assert render_calls.keys() == templates
-    release = tooling_release()
-    expected = {
-        "PACKAGE_NAME": package_name,
-        "TOOLING_REPOSITORY": release.repository,
-        "TOOLING_VERSION": release.version,
-    }
+    expected = {"PACKAGE_NAME": package_name, "TOOLING_SOURCE": tooling_release().source}
     assert all(v == expected for v in render_calls.values())
 
 
-def _make_variable(root: Path, tmp_path: Path, name: str) -> str:
+def _make_variable(root: Path, tmp_path: Path, name: str, env: dict[str, str] | None = None) -> str:
     # Ask make for the value it actually sees, rather than matching the
     # Makefile's text: make cuts a line at an unescaped #, so the text can be
     # right while the value is broken. A second makefile adds a target that
@@ -104,33 +99,47 @@ def _make_variable(root: Path, tmp_path: Path, name: str) -> str:
     return subprocess.run(
         ["make", "-s", "-f", "Makefile", "-f", str(printer), "print-variable"],
         cwd=root,
+        env={**os.environ, **(env or {})},
         capture_output=True,
         text=True,
         check=True,
     ).stdout.removesuffix("\n")
 
 
-def test_makefile_pins_this_release_of_tooling(tmp_path: Path, package_name: str) -> None:
+def test_tooling_environment_pins_this_release(tmp_path: Path, package_name: str) -> None:
     root = tmp_path / "project_dir"
     assert is_ok(create_project(root, package_name))
 
-    release = tooling_release()
-    assert _make_variable(root, tmp_path, "TOOLING_VERSION") == release.version
-    assert _make_variable(root, tmp_path, "TOOLING") == f"uvx --from '{release.source}'"
+    pyproject = tomllib.loads((root / ".tooling" / "pyproject.toml").read_text())
+    assert pyproject["project"]["dependencies"] == [
+        f"ai-project-template @ {tooling_release().source}"
+    ]
+    # Only an environment to run tooling in, never a package of the project's
+    assert pyproject["tool"]["uv"]["package"] is False
 
 
-def _run_tooling_script(root: Path, tmp_path: Path, cwd: Path) -> list[str]:
-    # A stand-in uvx that prints its arguments, one per line, so the test sees
+def test_makefile_runs_tooling_in_its_own_environment(tmp_path: Path, package_name: str) -> None:
+    root = tmp_path / "project_dir"
+    assert is_ok(create_project(root, package_name))
+
+    assert _make_variable(root, tmp_path, "TOOLING") == "uv run --project .tooling"
+
+
+def _run_tooling_script(
+    root: Path, tmp_path: Path, cwd: Path, env: dict[str, str] | None = None
+) -> list[str]:
+    # A stand-in uv that prints its arguments, one per line, so the test sees
     # exactly what the script would run without installing anything
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
-    uvx = bin_dir / "uvx"
-    uvx.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
-    uvx.chmod(0o755)
+    uv = bin_dir / "uv"
+    uv.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
+    uv.chmod(0o755)
+    path = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
     out = subprocess.run(
         [str(root / "tooling"), "create-module", "--name", "billing"],
         cwd=cwd,
-        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
+        env={**os.environ, "PATH": path, **(env or {})},
         capture_output=True,
         text=True,
         check=True,
@@ -146,8 +155,9 @@ def test_tooling_script_runs_pinned_cli_on_project(tmp_path: Path, package_name:
     args = _run_tooling_script(root, tmp_path, cwd=root / "src")
 
     assert args == [
-        "--from",
-        tooling_release().source,
+        "run",
+        "--project",
+        str(root.resolve() / ".tooling"),
         "ai-project-template",
         "--project-root",
         str(root.resolve()),
@@ -157,14 +167,18 @@ def test_tooling_script_runs_pinned_cli_on_project(tmp_path: Path, package_name:
     ]
 
 
-def test_tooling_version_file_is_the_single_pin(tmp_path: Path, package_name: str) -> None:
+def test_tooling_variable_overrides_make_and_script(tmp_path: Path, package_name: str) -> None:
+    # One override for both front doors, e.g. to try a working copy of tooling
     root = tmp_path / "project_dir"
     assert is_ok(create_project(root, package_name))
-    (root / ".tooling-version").write_text("9.9.9\n")
+    env = {"TOOLING": "uv run --project /path/to/tooling"}
 
-    upgraded = f"git+{tooling_release().repository}@v9.9.9"
-    assert _make_variable(root, tmp_path, "TOOLING") == f"uvx --from '{upgraded}'"
-    assert _run_tooling_script(root, tmp_path, cwd=root)[1] == upgraded
+    assert _make_variable(root, tmp_path, "TOOLING", env) == env["TOOLING"]
+    assert _run_tooling_script(root, tmp_path, cwd=root, env=env)[:3] == [
+        "run",
+        "--project",
+        "/path/to/tooling",
+    ]
 
 
 def test_initialises_git_repository_with_hooks_enabled(tmp_path: Path, package_name: str) -> None:

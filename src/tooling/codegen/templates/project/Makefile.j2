@@ -7,19 +7,18 @@
 # NOTE: anything that RUNS this project's code runs in its own venv (.venv);
 # anything that only READS/WRITES it (ruff, ty, codegen) runs in tooling's.
 
-# The release of ai-project-template this project uses, which also pins the
-# versions of ruff and ty. It's read from .tooling-version, which ./tooling
-# reads too: change the version there to upgrade.
-TOOLING_VERSION := $(shell cat .tooling-version)
-
 # Keep going after a failed target so `make check` reports every failure in
 # one run, rather than exiting after the first failure
 MAKEFLAGS += -k
 
-# Runs a command in tooling's environment, at TOOLING_VERSION. ruff and ty run
-# as `python -m` because they come from tooling's dependencies, not tooling
-# itself.
-TOOLING := uvx --from 'git+{{ TOOLING_REPOSITORY }}@v$(TOOLING_VERSION)'
+# Runs a command in tooling's environment, .tooling/.venv: the release of
+# ai-project-template pinned in .tooling/pyproject.toml, which also fixes the
+# versions of ruff and ty. It's fetched on first use, then works offline.
+# ruff and ty run as `python -m` because they come from tooling's
+# dependencies, not tooling itself. Set TOOLING to run tooling another way,
+# as for ./tooling: e.g. while developing ai-project-template,
+# TOOLING='uv run --project <path to its repository>'.
+TOOLING ?= uv run --project .tooling
 
 PROJECT := $(notdir $(CURDIR))
 
